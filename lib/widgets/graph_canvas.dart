@@ -1,8 +1,9 @@
-﻿import 'dart:math' as math;
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
 import '../app_theme.dart';
+import '../domain.dart';
 
 import 'package:airgraph_engine/airgraph_engine.dart';
 
@@ -173,21 +174,45 @@ class _GraphPainter extends CustomPainter {
     }
 
     for (final arc in graph.arcs) {
-      final fromItems = graph.nodes.where((node) => node.id == arc.from);
-      final toItems = graph.nodes.where((node) => node.id == arc.to);
-      final from = fromItems.isEmpty ? null : fromItems.first;
-      final to = toItems.isEmpty ? null : toItems.first;
-      if (from == null || to == null) continue;
-      final start = Offset(
-        from.position.dx * scaleX,
-        from.position.dy * scaleY,
+      final relationItems = graph.nodes.where((node) => node.id == arc.from);
+      final conceptItems = graph.nodes.where((node) => node.id == arc.to);
+      if (relationItems.isEmpty || conceptItems.isEmpty) continue;
+      final relation = relationItems.first;
+      final concept = conceptItems.first;
+
+      // Convention des graphes conceptuels : les arguments 1 .. n-1 entrent
+      // dans la relation (concept -> relation), le dernier en sort
+      // (relation -> concept). Ex. : [Passager] -> (Réserve) -> [Billet].
+      final arity = AviationDomain.arityOf(relation.label) ??
+          graph.arcs
+              .where((item) => item.from == relation.id)
+              .map((item) => item.argument)
+              .fold<int>(2, math.max);
+      final intoRelation = arc.argument < arity;
+      final source = intoRelation ? concept : relation;
+      final target = intoRelation ? relation : concept;
+
+      final sourceCenter = Offset(
+        source.position.dx * scaleX,
+        source.position.dy * scaleY,
       );
-      final end = Offset(to.position.dx * scaleX, to.position.dy * scaleY);
-      final delta = end - start;
-      final distance = math.max(delta.distance, 1).toDouble();
+      final targetCenter = Offset(
+        target.position.dx * scaleX,
+        target.position.dy * scaleY,
+      );
+      final delta = targetCenter - sourceCenter;
+      final distance = delta.distance;
+      if (distance < 1) continue;
       final direction = delta / distance;
-      final actualStart = start + direction * 45;
-      final actualEnd = end - direction * 76;
+
+      // On part du bord du rectangle de la source et on arrive au bord du
+      // rectangle de la cible (et non plus à une distance fixe du centre).
+      final reach = _boxReach(direction, 3);
+      final actualStart = sourceCenter + direction * reach;
+      final actualEnd = targetCenter - direction * reach;
+      final visible = distance - 2 * reach;
+      if (visible < 8) continue; // noeuds trop proches : pas de place
+
       final highlighted = highlightedArcs.contains(arc.id);
       final paint = Paint()
         ..color = highlighted ? AirColors.success : AirColors.cyan
@@ -198,16 +223,16 @@ class _GraphPainter extends CustomPainter {
       final arrow = Path()
         ..moveTo(actualEnd.dx, actualEnd.dy)
         ..lineTo(
-          actualEnd.dx - 10 * math.cos(angle - .45),
-          actualEnd.dy - 10 * math.sin(angle - .45),
+          actualEnd.dx - 11 * math.cos(angle - .45),
+          actualEnd.dy - 11 * math.sin(angle - .45),
         )
         ..lineTo(
-          actualEnd.dx - 10 * math.cos(angle + .45),
-          actualEnd.dy - 10 * math.sin(angle + .45),
+          actualEnd.dx - 11 * math.cos(angle + .45),
+          actualEnd.dy - 11 * math.sin(angle + .45),
         )
         ..close();
       canvas.drawPath(arrow, paint..style = PaintingStyle.fill);
-      final middle = Offset.lerp(actualStart, actualEnd, .55)!;
+      final middle = Offset.lerp(actualStart, actualEnd, .5)!;
       final textPainter = TextPainter(
         text: TextSpan(
           text: '${arc.argument}',
@@ -225,6 +250,20 @@ class _GraphPainter extends CustomPainter {
         middle - Offset(textPainter.width / 2, textPainter.height / 2),
       );
     }
+  }
+
+  /// Distance entre le centre d'un noeud (rectangle 144 x 54) et son bord,
+  /// dans la direction donnée.
+  static double _boxReach(Offset direction, double padding) {
+    final halfWidth = 72 + padding;
+    final halfHeight = 27 + padding;
+    final tx = direction.dx.abs() < 1e-6
+        ? double.infinity
+        : halfWidth / direction.dx.abs();
+    final ty = direction.dy.abs() < 1e-6
+        ? double.infinity
+        : halfHeight / direction.dy.abs();
+    return math.min(tx, ty);
   }
 
   @override
