@@ -1,4 +1,4 @@
-﻿import 'package:material_ui/material_ui.dart';
+﻿import 'package:flutter/material.dart';
 
 import 'package:airgraph_engine/airgraph_engine.dart';
 
@@ -20,6 +20,9 @@ class _ProjectionScreenState extends State<ProjectionScreen> {
   ConceptGraph knowledge = const ConceptGraph();
   ProjectionResult? result;
   List<String> domainProblems = const [];
+  var loading = false;
+  var showTrace = false;
+  var solutionIndex = 0;
   var queryVersion = 0;
   var knowledgeVersion = 0;
 
@@ -48,17 +51,32 @@ class _ProjectionScreenState extends State<ProjectionScreen> {
     });
   }
 
-  void _run() {
+  Future<void> _run() async {
     final problems = [
       ...AviationDomain.validate(query).map((p) => 'Recherche : $p'),
       ...AviationDomain.validate(knowledge).map((p) => 'Connaissances : $p'),
     ];
-    setState(() {
-      if (problems.isNotEmpty) {
+    if (problems.isNotEmpty) {
+      setState(() {
         domainProblems = problems;
         result = null;
-      } else {
-        domainProblems = const [];
+      });
+      return;
+    }
+    final searched = query;
+    final target = knowledge;
+    setState(() {
+      loading = true;
+      domainProblems = const [];
+      result = null;
+      solutionIndex = 0;
+    });
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+    if (!mounted) return;
+    setState(() {
+      loading = false;
+      // Si un graphe a été modifié pendant la recherche, on abandonne.
+      if (identical(searched, query) && identical(target, knowledge)) {
         result = engine.project(query, knowledge);
       }
     });
@@ -73,10 +91,126 @@ class _ProjectionScreenState extends State<ProjectionScreen> {
     }
   }
 
+  Widget _solutionPicker(int count, int shown) {
+    return SoftInfo(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            count >= GraphEngine.maxSolutions
+                ? 'Il y a ${GraphEngine.maxSolutions} projections ou plus. Choisissez celle à afficher :'
+                : 'Il y a $count projections possibles. Choisissez celle à afficher :',
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (var i = 0; i < count; i++)
+                ChoiceChip(
+                  label: Text('Projection ${i + 1}'),
+                  selected: shown == i,
+                  onSelected: (_) => setState(() => solutionIndex = i),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _traceCard(BuildContext context) {
+    final trace = result!.trace;
+    return SectionCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          InkWell(
+            onTap: () => setState(() => showTrace = !showTrace),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Étapes de la recherche (retour arrière) · ${trace.length} lignes',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+                Icon(showTrace ? Icons.expand_less : Icons.expand_more),
+              ],
+            ),
+          ),
+          if (showTrace) ...[
+            const SizedBox(height: 12),
+            for (final line in trace)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text(
+                  line,
+                  style: const TextStyle(fontSize: 12.5, height: 1.5),
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  String _formula(ConceptGraph graph) {
+    try {
+      return const LogicEngine().translate(graph).formula;
+    } on ArgumentError catch (error) {
+      return 'Formule indisponible : ${error.message}';
+    }
+  }
+
+  Widget _logicCard(BuildContext context) {
+    final exists = result!.exists;
+    return SectionCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Lien avec la logique',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 12),
+          const Text('Connaissances (K)'),
+          const SizedBox(height: 4),
+          Text(
+            _formula(knowledge),
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 12),
+          const Text('Recherche (Q)'),
+          const SizedBox(height: 4),
+          Text(
+            _formula(query),
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 14),
+          SoftInfo(
+            child: Text(
+              exists
+                  ? 'Une projection existe : Q se déduit de K, avec les règles de hiérarchie des types (K ∧ hiérarchie ⊨ Q). '
+                        'Chaque * de Q est un ∃ qui trouve son témoin dans K.'
+                  : 'Aucune projection : on ne peut pas prouver Q à partir de K par projection.',
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final mapping = result?.nodeMapping ?? const <String, String>{};
-    final arcMapping = result?.arcMapping ?? const <String, String>{};
+    final solutions = result?.solutions ?? const <ProjectionSolution>[];
+    final shown = solutionIndex < solutions.length ? solutionIndex : 0;
+    final mapping = solutions.isEmpty
+        ? const <String, String>{}
+        : solutions[shown].nodeMapping;
+    final arcMapping = solutions.isEmpty
+        ? const <String, String>{}
+        : solutions[shown].arcMapping;
     final mine = SharedGraphs.representation;
     final hasMine = mine.nodes.isNotEmpty;
     final hasTransformed = SharedGraphs.transformed.nodes.isNotEmpty;
@@ -126,11 +260,27 @@ class _ProjectionScreenState extends State<ProjectionScreen> {
         const SizedBox(height: 18),
         Center(
           child: ElevatedButton.icon(
-            onPressed: _run,
+            onPressed: loading ? null : _run,
             icon: const Icon(Icons.join_inner),
             label: const Text('Vérifier la correspondance'),
           ),
         ),
+        if (loading) ...[
+          const SizedBox(height: 18),
+          const SoftInfo(
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                SizedBox(width: 12),
+                Expanded(child: Text('Recherche d’une projection en cours…')),
+              ],
+            ),
+          ),
+        ],
         if (domainProblems.isNotEmpty) ...[
           const SizedBox(height: 18),
           StatusBanner(
@@ -148,6 +298,12 @@ class _ProjectionScreenState extends State<ProjectionScreen> {
             message: result!.explanation,
             success: result!.exists,
           ),
+          if (solutions.length > 1) ...[
+            const SizedBox(height: 14),
+            _solutionPicker(solutions.length, shown),
+          ],
+          const SizedBox(height: 14),
+          _traceCard(context),
         ],
         const SizedBox(height: 24),
         LayoutBuilder(
@@ -197,6 +353,10 @@ class _ProjectionScreenState extends State<ProjectionScreen> {
             );
           },
         ),
+        if (result != null) ...[
+          const SizedBox(height: 20),
+          _logicCard(context),
+        ],
         if (result?.exists ?? false) ...[
           const SizedBox(height: 20),
           SectionCard(

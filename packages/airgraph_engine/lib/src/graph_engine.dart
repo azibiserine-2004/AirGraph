@@ -1,24 +1,52 @@
 import 'graph.dart';
 import 'type_hierarchy.dart';
 
+/// Une projection : à quel élément des connaissances chaque élément de la
+/// recherche correspond (concepts et relations, puis arcs).
+class ProjectionSolution {
+  const ProjectionSolution({
+    required this.nodeMapping,
+    required this.arcMapping,
+  });
+
+  final Map<String, String> nodeMapping;
+  final Map<String, String> arcMapping;
+}
+
 class ProjectionResult {
   const ProjectionResult({
     required this.exists,
     this.nodeMapping = const {},
     this.arcMapping = const {},
     this.explanation = '',
+    this.solutions = const [],
+    this.trace = const [],
   });
 
   final bool exists;
+
+  /// Première projection trouvée (vide s'il n'y en a pas).
   final Map<String, String> nodeMapping;
   final Map<String, String> arcMapping;
   final String explanation;
+
+  /// Toutes les projections trouvées (limitées à [GraphEngine.maxSolutions]).
+  final List<ProjectionSolution> solutions;
+
+  /// Journal de la recherche par retour arrière, une ligne par essai.
+  final List<String> trace;
 }
 
 class GraphEngine {
   const GraphEngine({this.hierarchy = TypeHierarchy.aviation});
 
   final TypeHierarchy hierarchy;
+
+  /// Nombre maximal de projections mémorisées.
+  static const maxSolutions = 50;
+
+  /// Nombre maximal de lignes du journal de recherche.
+  static const maxTrace = 300;
 
   List<String> validate(ConceptGraph graph) {
     final issues = <String>[];
@@ -82,36 +110,205 @@ class GraphEngine {
       );
     }
     final mapping = <String, String>{};
-    final queryNodes = [...query.nodes]..sort((a, b) {
-        final aCount = knowledge.nodes.where((n) => _matches(a, n)).length;
-        final bCount = knowledge.nodes.where((n) => _matches(b, n)).length;
-        return aCount.compareTo(bCount);
-      });
-    var failure = 'Aucun candidat compatible.';
-
-    bool search(int index) {
-      if (index == queryNodes.length) return true;
-      final source = queryNodes[index];
-      final candidates = knowledge.nodes.where(
-        (target) => _matches(source, target),
+    final queryNodes = [...query.nodes]..sort(
+        (a, b) => _candidates(query, knowledge, a).length.compareTo(
+              _candidates(query, knowledge, b).length,
+            ),
       );
+    final trace = <String>[];
+    final found = <Map<String, String>>[];
+    var truncated = false;
+
+    void log(String line) {
+      if (trace.length < maxTrace) {
+        trace.add(line);
+      } else if (!truncated) {
+        truncated = true;
+        trace.add('… la suite des étapes est tronquée.');
+      }
+    }
+
+    void search(int index) {
+      if (found.length >= maxSolutions) return;
+      final pad = '  ' * index;
+      if (index == queryNodes.length) {
+        found.add(Map<String, String>.of(mapping));
+        log('${pad}Tous les éléments sont placés : projection n°${found.length} trouvée.');
+        return;
+      }
+      final source = queryNodes[index];
+      final candidates = _candidates(query, knowledge, source);
+      if (candidates.isEmpty) {
+        log('${pad}Aucun candidat pour ${_describe(source)}.');
+        return;
+      }
       for (final target in candidates) {
         mapping[source.id] = target.id;
-        if (_partialArcsMatch(query, knowledge, mapping) && search(index + 1)) {
-          return true;
+        if (_partialArcsMatch(query, knowledge, mapping)) {
+          log('${pad}Essai ${_describe(source)} → ${_describe(target)} : compatible.');
+          search(index + 1);
+        } else {
+          log('${pad}Essai ${_describe(source)} → ${_describe(target)} : refusé, un lien ne correspond pas. Retour arrière.');
         }
         mapping.remove(source.id);
+        if (found.length >= maxSolutions) return;
       }
-      failure =
-          'Impossible de faire correspondre « ${source.label} » en préservant le type, le référent et l’ordre des arguments.';
-      return false;
     }
 
-    if (!search(0)) {
-      return ProjectionResult(exists: false, explanation: failure);
-    }
+    search(0);
 
-    final arcMapping = <String, String>{};
+    if (found.isEmpty) {
+      return ProjectionResult(
+        exists: false,
+        explanation: _diagnose(query, knowledge),
+        trace: List<String>.unmodifiable(trace),
+      );
+    }
+    final solutions = [
+      for (final nodeMap in found)
+        ProjectionSolution(
+          nodeMapping: Map<String, String>.unmodifiable(nodeMap),
+          arcMapping: Map<String, String>.unmodifiable(
+            _mapArcs(query, knowledge, nodeMap),
+          ),
+        ),
+    ];
+    final first = solutions.first;
+    final count = found.length >= maxSolutions
+        ? '$maxSolutions ou plus'
+        : '${found.length}';
+    return ProjectionResult(
+      exists: true,
+      nodeMapping: first.nodeMapping,
+      arcMapping: first.arcMapping,
+      solutions: List<ProjectionSolution>.unmodifiable(solutions),
+      trace: List<String>.unmodifiable(trace),
+      explanation:
+          '${first.nodeMapping.length} éléments et ${first.arcMapping.length} arcs correspondent. Nombre de projections : $count.',
+    );
+  }
+
+  /// Explique précisément pourquoi aucune projection n'existe : élément
+  /// absent, individu différent, ou liens qui ne correspondent pas.
+  String _diagnose(ConceptGraph query, ConceptGraph knowledge) {
+    final reasons = <String>[];
+    final candidates = <String, List<GraphNode>>{
+      for (final node in query.nodes)
+        node.id: _candidates(query, knowledge, node),
+    };
+    for (final node in query.nodes) {
+      if (candidates[node.id]!.isNotEmpty) continue;
+      if (node.kind == NodeKind.relation) {
+        final sameLabel = knowledge.nodes
+            .where(
+              (target) =>
+                  target.kind == NodeKind.relation &&
+                  target.label == node.label,
+            )
+            .toList();
+        if (sameLabel.isEmpty) {
+          reasons.add(
+            'La relation « ${node.label} » n’existe pas dans les connaissances.',
+          );
+        } else {
+          final found = sameLabel
+              .map((target) => _arity(knowledge, target.id))
+              .toSet()
+              .join(', ');
+          reasons.add(
+            'La relation « ${node.label} » existe dans les connaissances, mais avec $found arguments au lieu de ${_arity(query, node.id)}.',
+          );
+        }
+        continue;
+      }
+      final sameType = knowledge.nodes
+          .where(
+            (target) =>
+                target.kind == NodeKind.concept &&
+                hierarchy.isSameOrSubtype(target.type, node.type),
+          )
+          .toList();
+      if (sameType.isEmpty) {
+        reasons.add(
+          'Aucun concept de type ${node.type} (ni de sous-type) dans les connaissances pour « ${node.label} ».',
+        );
+      } else {
+        final found = sameType.map((t) => t.referent ?? '*').toSet().join(', ');
+        reasons.add(
+          'Le concept [${node.type} : ${node.referent}] cherche l’individu « ${node.referent} », mais les connaissances contiennent seulement : $found.',
+        );
+      }
+    }
+    if (reasons.isNotEmpty) return reasons.join('\n');
+
+    for (final arc in query.arcs) {
+      final from = query.node(arc.from);
+      final to = query.node(arc.to);
+      var exact = false;
+      var otherPlace = false;
+      for (final source in candidates[arc.from]!) {
+        for (final target in candidates[arc.to]!) {
+          for (final candidate in knowledge.arcs) {
+            if (candidate.from != source.id || candidate.to != target.id) {
+              continue;
+            }
+            if (candidate.argument == arc.argument) {
+              exact = true;
+            } else {
+              otherPlace = true;
+            }
+          }
+        }
+      }
+      if (exact) continue;
+      if (otherPlace) {
+        reasons.add(
+          '« ${from.label} » est bien relié à « ${to.label} » dans les connaissances, mais pas à la même place : l’ordre des arguments n’est pas respecté (argument n°${arc.argument} attendu).',
+        );
+      } else {
+        reasons.add(
+          'Aucun lien entre « ${from.label} » et « ${to.label} » (argument n°${arc.argument}) dans les connaissances.',
+        );
+      }
+    }
+    if (reasons.isEmpty) {
+      reasons.add(
+        'Chaque élément existe séparément, mais aucune combinaison ne respecte tous les liens à la fois.',
+      );
+    }
+    return reasons.join('\n');
+  }
+
+  int _arity(ConceptGraph graph, String relationId) =>
+      graph.arcs.where((arc) => arc.from == relationId).length;
+
+  /// Éléments des connaissances compatibles avec [source] : même nature,
+  /// type ou sous-type, même individu, même nom et même nombre d'arguments
+  /// pour une relation.
+  List<GraphNode> _candidates(
+    ConceptGraph query,
+    ConceptGraph knowledge,
+    GraphNode source,
+  ) {
+    return knowledge.nodes.where((target) {
+      if (!_matches(source, target)) return false;
+      if (source.kind == NodeKind.relation) {
+        return _arity(query, source.id) == _arity(knowledge, target.id);
+      }
+      return true;
+    }).toList();
+  }
+
+  String _describe(GraphNode node) => node.kind == NodeKind.concept
+      ? '[${node.type} : ${node.referent ?? '*'}]'
+      : '(${node.label})';
+
+  Map<String, String> _mapArcs(
+    ConceptGraph query,
+    ConceptGraph knowledge,
+    Map<String, String> mapping,
+  ) {
+    final result = <String, String>{};
     for (final sourceArc in query.arcs) {
       final targetArc = knowledge.arcs.firstWhere(
         (arc) =>
@@ -119,15 +316,9 @@ class GraphEngine {
             arc.to == mapping[sourceArc.to] &&
             arc.argument == sourceArc.argument,
       );
-      arcMapping[sourceArc.id] = targetArc.id;
+      result[sourceArc.id] = targetArc.id;
     }
-    return ProjectionResult(
-      exists: true,
-      nodeMapping: Map.unmodifiable(mapping),
-      arcMapping: Map.unmodifiable(arcMapping),
-      explanation:
-          '${mapping.length} éléments et ${arcMapping.length} arcs correspondent.',
-    );
+    return result;
   }
 
   bool _matches(GraphNode source, GraphNode target) {
