@@ -23,6 +23,9 @@ class _ReasoningScreenState extends State<ReasoningScreen> {
   String resultSummary = '';
   List<String> steps = const [];
   bool success = true;
+  // Faits déduits que la base peut apprendre, et dernier message d'apprentissage.
+  Set<String> pendingLearn = <String>{};
+  String learnedNote = '';
 
   static const labels = {
     'M': 'Météo mauvaise',
@@ -32,6 +35,8 @@ class _ReasoningScreenState extends State<ReasoningScreen> {
   };
 
   void _run() {
+    pendingLearn = <String>{};
+    learnedNote = '';
     switch (mode) {
       case 0:
         final result = engine.forwardChain(
@@ -44,6 +49,7 @@ class _ReasoningScreenState extends State<ReasoningScreen> {
           resultSummary =
               'Faits obtenus : ${result.facts.map((f) => '$f (${labels[f]})').join(', ')}.';
           steps = result.steps;
+          pendingLearn = {...result.facts}.difference(facts);
         });
         break;
       case 1:
@@ -61,6 +67,9 @@ class _ReasoningScreenState extends State<ReasoningScreen> {
               ? 'La négation ¬C conduit à la clause vide.'
               : 'Les faits ne permettent pas d’obtenir C.';
           steps = result.steps;
+          pendingLearn = result.proved && !facts.contains('C')
+              ? <String>{'C'}
+              : <String>{};
         });
         break;
       case 2:
@@ -112,6 +121,16 @@ class _ReasoningScreenState extends State<ReasoningScreen> {
         break;
     }
   }
+
+  /// La base apprend : les faits déduits deviennent des faits connus.
+  void _learn() => setState(() {
+    final added = pendingLearn.toList()..sort();
+    facts.addAll(pendingLearn);
+    pendingLearn = <String>{};
+    learnedNote =
+        'La base a appris : ${added.map((f) => '$f (${labels[f]})').join(', ')}. '
+        'Faits connus maintenant : ${(facts.toList()..sort()).join(', ')}.';
+  });
 
   @override
   Widget build(BuildContext context) => Column(
@@ -188,6 +207,14 @@ class _ReasoningScreenState extends State<ReasoningScreen> {
                     ),
                 ],
               ),
+              TextButton.icon(
+                onPressed: () => setState(() {
+                  facts.clear();
+                  resultTitle = '';
+                }),
+                icon: const Icon(Icons.delete_sweep),
+                label: const Text('Oublier tous les faits'),
+              ),
             ] else if (mode == 2) ...[
               DropdownButtonFormField<String>(
                 initialValue: observation,
@@ -230,6 +257,18 @@ class _ReasoningScreenState extends State<ReasoningScreen> {
           message: resultSummary,
           success: success,
         ),
+        if (pendingLearn.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: _learn,
+            icon: const Icon(Icons.school),
+            label: Text('Apprendre ces faits : ${(pendingLearn.toList()..sort()).join(', ')}'),
+          ),
+        ],
+        if (learnedNote.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          SoftInfo(child: Text(learnedNote)),
+        ],
         const SizedBox(height: 18),
         SectionCard(
           child: Column(

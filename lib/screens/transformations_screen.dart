@@ -26,6 +26,10 @@ class _TransformationsScreenState extends State<TransformationsScreen> {
   String selectedId = 'a320';
   String? message;
   bool messageOk = true;
+  // Historique des transformations et pile d'annulation.
+  ConceptGraph snapshot = transportGraph();
+  final List<ConceptGraph> undoStack = [];
+  final List<String> history = [];
   final referentController = TextEditingController();
 
   GraphNode get selected => graph.node(selectedId);
@@ -33,6 +37,23 @@ class _TransformationsScreenState extends State<TransformationsScreen> {
   void _say(String text, {bool ok = true}) {
     message = text;
     messageOk = ok;
+    // Chaque transformation réussie est mémorisée pour pouvoir l'annuler.
+    if (ok && !identical(snapshot, graph)) {
+      undoStack.add(snapshot);
+      history.add(text);
+      snapshot = graph;
+    }
+  }
+
+  void _undo() {
+    if (undoStack.isEmpty) return;
+    setState(() {
+      graph = undoStack.removeLast();
+      snapshot = graph;
+      final undone = history.removeLast();
+      message = 'Annulé : $undone';
+      messageOk = true;
+    });
   }
 
   void _loadMine() {
@@ -51,6 +72,9 @@ class _TransformationsScreenState extends State<TransformationsScreen> {
       }
       graph = mine;
       original = mine;
+      snapshot = mine;
+      undoStack.clear();
+      history.clear();
       selectedId = concepts.first.id;
       _say('Votre graphe de Représentation est chargé.');
     });
@@ -149,23 +173,32 @@ class _TransformationsScreenState extends State<TransformationsScreen> {
     ],
   );
 
-  void _join() => setState(() {
+  void _joinWith(ConceptGraph other, String name) => setState(() {
     final shared = graph.nodes.any(
-      (node) => node.type == 'Airbus A320' && node.referent == 'F-AGRA',
+      (node) =>
+          node.kind == NodeKind.concept &&
+          other.nodes.any(
+            (candidate) =>
+                candidate.kind == NodeKind.concept &&
+                candidate.type == node.type &&
+                candidate.referent == node.referent,
+          ),
     );
     if (!shared) {
       _say(
-        'Jointure impossible : aucun concept [Airbus A320 : F-AGRA]. Réinitialisez l’exemple.',
+        'Jointure impossible avec $name : aucun concept identique (même type et même référent) dans les deux graphes.',
         ok: false,
       );
       return;
     }
-    graph = engine.join(graph, _landingGraph());
+    graph = engine.join(graph, other);
     selectedId = graph.nodes
         .firstWhere((node) => node.kind == NodeKind.concept)
         .id;
-    _say('Jointure effectuée sur les concepts de même type et même référent.');
+    _say('Jointure effectuée avec $name, sur les concepts de même type et même référent.');
   });
+
+  void _join() => _joinWith(_landingGraph(), '« Atterrit à ALG »');
 
   void _addDuplicateAndSimplify() {
     final relations = graph.nodes.where((n) => n.kind == NodeKind.relation);
@@ -291,6 +324,14 @@ class _TransformationsScreenState extends State<TransformationsScreen> {
                       success: messageOk,
                     ),
                   ],
+                  const SizedBox(height: 14),
+                  _projectionLink(),
+                  const SizedBox(height: 12),
+                  _logicBox(),
+                  if (history.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    _historyBox(),
+                  ],
                 ],
               ),
             );
@@ -309,7 +350,105 @@ class _TransformationsScreenState extends State<TransformationsScreen> {
             );
           },
         ),
+        if (mode != 2) ...[
+          const SizedBox(height: 20),
+          SectionCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Hiérarchie des types',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Le type du concept sélectionné est en bleu foncé. '
+                  'Ses parents (généralisations) sont en bleu clair, '
+                  'ses enfants (spécialisations) en cyan.',
+                ),
+                const SizedBox(height: 14),
+                _TypeTree(hierarchy: hierarchy, selectedType: selected.type),
+              ],
+            ),
+          ),
+        ],
       ],
+    );
+  }
+
+  Widget _projectionLink() {
+    final forward = engine.project(graph, original).exists;
+    final backward = engine.project(original, graph).exists;
+    final verdict = forward && backward
+        ? 'Les deux graphes sont équivalents : aucune précision perdue ni gagnée.'
+        : forward
+        ? 'Le graphe transformé est plus général : il se projette dans l’original, mais pas l’inverse.'
+        : backward
+        ? 'Le graphe transformé est plus précis : l’original se projette dans le transformé, mais pas l’inverse.'
+        : 'Les deux graphes ne sont pas comparables par projection.';
+    String mark(bool ok) => ok ? '✔' : '✘';
+    return SoftInfo(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Lien avec la projection',
+            style: TextStyle(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 6),
+          Text('${mark(forward)} Graphe transformé → graphe d’origine'),
+          Text('${mark(backward)} Graphe d’origine → graphe transformé'),
+          const SizedBox(height: 6),
+          Text(verdict),
+        ],
+      ),
+    );
+  }
+
+  /// Formule logique du graphe courant et validité vis-à-vis du domaine :
+/// on voit comment chaque transformation change la formule.
+  Widget _logicBox() {
+    final problems = AviationDomain.validate(graph);
+    final formula = LogicEngine().translate(graph).formula;
+    return SoftInfo(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Formule logique du graphe courant',
+            style: TextStyle(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 6),
+          Text(formula, style: const TextStyle(fontSize: 12.5, height: 1.5)),
+          const SizedBox(height: 8),
+          Text(
+            problems.isEmpty
+                ? 'Graphe valide pour le domaine du transport aérien.'
+                : 'Attention : ${problems.join(' ')}',
+            style: TextStyle(
+              color: problems.isEmpty ? AirColors.success : Colors.red,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _historyBox() {
+    return SoftInfo(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Historique des transformations',
+            style: TextStyle(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 6),
+          for (var i = 0; i < history.length; i++)
+            Text('${i + 1}. ${history[i]}'),
+        ],
+      ),
     );
   }
 
@@ -363,7 +502,9 @@ class _TransformationsScreenState extends State<TransformationsScreen> {
         const SizedBox(height: 16),
         if (mode == 0) ...[
           ElevatedButton(
-            onPressed: _generalizeType,
+            onPressed: hierarchy.parentByType[selected.type] == null
+                ? null
+                : _generalizeType,
             child: Text(
               hierarchy.parentByType[selected.type] == null
                   ? 'Aucun supertype connu'
@@ -412,26 +553,33 @@ class _TransformationsScreenState extends State<TransformationsScreen> {
           ],
           const SizedBox(height: 8),
           OutlinedButton(
-            onPressed: () => setState(() {
-              graph = ConceptGraph(
-                nodes: graph.nodes
-                    .map(
-                      (node) => node.id == selectedId
-                          ? node.copyWith(type: 'Avion')
-                          : node,
-                    )
-                    .toList(),
-                arcs: graph.arcs,
-              );
-              _say('Le concept sélectionné est maintenant de type Avion.');
-            }),
-            child: const Text('Charger le type Avion'),
+            onPressed:
+                selected.type != 'Avion' &&
+                    hierarchy.isSameOrSubtype(selected.type, 'Avion')
+                ? () => setState(() {
+                    final previous = selected.type;
+                    graph = engine.generalizeType(graph, selectedId, 'Avion');
+                    _say('$previous a été généralisé directement en Avion.');
+                  })
+                : null,
+            child: const Text('Remonter directement au type Avion'),
           ),
         ] else ...[
           ElevatedButton.icon(
             onPressed: _join,
             icon: const Icon(Icons.merge),
             label: const Text('Joindre avec « Atterrit à ALG »'),
+          ),
+          const SizedBox(height: 9),
+          OutlinedButton.icon(
+            onPressed: SharedGraphs.representation.nodes.isEmpty
+                ? null
+                : () => _joinWith(
+                    SharedGraphs.representation,
+                    'votre graphe de Représentation',
+                  ),
+            icon: const Icon(Icons.merge_type),
+            label: const Text('Joindre avec mon graphe (Représentation)'),
           ),
           const SizedBox(height: 9),
           OutlinedButton.icon(
@@ -442,21 +590,143 @@ class _TransformationsScreenState extends State<TransformationsScreen> {
           const SizedBox(height: 16),
           const SoftInfo(
             child: Text(
-              'Deux concepts sont joints seulement si leur type et leur référent sont identiques.',
+              'Deux concepts sont joints seulement si leur type et leur référent sont identiques. '
+              'Pour joindre votre propre graphe, construisez-le d’abord dans « Représentation ».',
             ),
           ),
         ],
         const SizedBox(height: 18),
+        OutlinedButton.icon(
+          onPressed: undoStack.isEmpty ? null : _undo,
+          icon: const Icon(Icons.undo),
+          label: const Text('Annuler la dernière transformation'),
+        ),
+        const SizedBox(height: 8),
         TextButton.icon(
           onPressed: () => setState(() {
             graph = transportGraph();
             original = transportGraph();
+            snapshot = graph;
+            undoStack.clear();
+            history.clear();
             selectedId = 'a320';
             message = null;
           }),
           icon: const Icon(Icons.restart_alt),
           label: const Text('Réinitialiser l’exemple'),
         ),
+      ],
+    );
+  }
+}
+
+/// Arbre de la hiérarchie des types, avec le type sélectionné, ses parents
+/// et ses enfants mis en évidence.
+class _TypeTree extends StatelessWidget {
+  const _TypeTree({required this.hierarchy, required this.selectedType});
+
+  final TypeHierarchy hierarchy;
+  final String selectedType;
+
+  Set<String> _descendants(String type) {
+    final result = <String>{};
+    void visit(String current) {
+      for (final child in hierarchy.children(current)) {
+        if (result.add(child)) visit(child);
+      }
+    }
+
+    visit(type);
+    return result;
+  }
+
+  Widget _node(String type, int depth) {
+    final isSelected = type == selectedType;
+    final isAncestor = hierarchy.ancestors(selectedType).contains(type);
+    final isDescendant = _descendants(selectedType).contains(type);
+    final background = isSelected
+        ? AirColors.blue
+        : isAncestor
+        ? AirColors.sky
+        : isDescendant
+        ? const Color(0xFFD7F6FA)
+        : Colors.white;
+    final border = isSelected
+        ? AirColors.blue
+        : isAncestor
+        ? AirColors.blue
+        : isDescendant
+        ? AirColors.cyan
+        : AirColors.border;
+    return Padding(
+      padding: EdgeInsets.only(left: depth * 26.0, bottom: 8),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (depth > 0)
+            const Padding(
+              padding: EdgeInsets.only(right: 6),
+              child: Icon(
+                Icons.subdirectory_arrow_right,
+                size: 18,
+                color: AirColors.muted,
+              ),
+            ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              color: background,
+              border: Border.all(color: border, width: 1.5),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Text(
+              type,
+              style: TextStyle(
+                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                color: isSelected ? Colors.white : AirColors.navy,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final known = {
+      ...hierarchy.parentByType.keys,
+      ...hierarchy.parentByType.values,
+    };
+    final roots = hierarchy.parentByType.values
+        .toSet()
+        .difference(hierarchy.parentByType.keys.toSet())
+        .toList()
+      ..sort();
+    final rows = <Widget>[];
+    void add(String type, int depth) {
+      rows.add(_node(type, depth));
+      final kids = hierarchy.children(type)..sort();
+      for (final kid in kids) {
+        add(kid, depth + 1);
+      }
+    }
+
+    for (final root in roots) {
+      add(root, 0);
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (!known.contains(selectedType))
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              '« $selectedType » n’a ni supertype ni sous-type dans la hiérarchie : '
+              'on ne peut ni le généraliser ni le spécialiser en changeant son type.',
+            ),
+          ),
+        ...rows,
       ],
     );
   }

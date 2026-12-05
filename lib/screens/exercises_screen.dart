@@ -116,6 +116,75 @@ class _ExercisesScreenState extends State<ExercisesScreen> {
           : 0,
       'Deux applications du modus ponens produisent R, puis C.',
     ),
+    _Exercise(
+      'Jointure',
+      'Joindre deux graphes qui partagent le concept [Avion : F-AGRA] donne…',
+      [
+        'Deux concepts F-AGRA séparés',
+        'Un seul concept F-AGRA relié aux deux graphes',
+        'Un graphe vide',
+      ],
+      () => 1,
+      'La jointure fusionne les concepts identiques (même type et même référent) ; les relations des deux graphes se rattachent alors au même concept. On supprime ensuite les relations en double (simplification).',
+    ),
+    _Exercise(
+      'Résolution par réfutation',
+      'Avec le fait M et les règles M→R, R→C, comment prouve-t-on C par réfutation ?',
+      [
+        'On ajoute ¬C et on cherche la clause vide □',
+        'On ajoute C et on cherche une contradiction',
+        'On supprime les règles',
+      ],
+      () =>
+          reasoningEngine
+              .proveByRefutation({'M'}, ReasoningEngine.aviationRules, 'C')
+              .proved
+          ? 0
+          : 1,
+      'On suppose le contraire (¬C) et on résout avec les clauses ¬M∨R, ¬R∨C et M jusqu’à obtenir □ : ¬C est contradictoire, donc C est prouvé.',
+    ),
+    _Exercise(
+      'Abduction',
+      'On observe le retard R. Quelles causes possibles propose l’abduction ?',
+      ['M ou T', 'C seulement', 'Aucune'],
+      () =>
+          reasoningEngine
+              .abduct({'R'}, ReasoningEngine.aviationRules, const <String>{})
+              .toSet()
+              .containsAll({'M', 'T'})
+          ? 0
+          : 2,
+      'L’abduction remonte les règles à l’envers : R est conclusion de M→R et de T→R, donc M (météo) ou T (panne) sont des explications possibles. Ce sont des hypothèses, pas des preuves.',
+    ),
+    _Exercise(
+      'Induction',
+      'Les cas observés avec M ont tous R, mais un cas sans M a aussi R. Peut-on induire la règle M→R comme seule cause ?',
+      [
+        'Oui, elle est toujours vraie',
+        'Elle reste plausible, mais elle n’explique pas tous les retards',
+        'Non, il faut la supprimer',
+      ],
+      () => 1,
+      'L’induction généralise à partir d’exemples : elle n’est jamais certaine. Un contre-exemple (retard sans mauvaise météo) montre que M n’est pas la seule cause ; ici T→R existe aussi.',
+    ),
+    _Exercise(
+      'Projection et déduction',
+      'Si Q se projette dans K, que peut-on dire des formules logiques ?',
+      [
+        'La formule de Q se déduit de celle de K',
+        'La formule de K se déduit de celle de Q',
+        'Aucun lien',
+      ],
+      () => 0,
+      'Projection et déduction coïncident : Q se projette dans K exactement quand formule(Q) est conséquence de formule(K) (avec les règles de hiérarchie des types).',
+    ),
+    _Exercise(
+      'Ordre des arguments',
+      'Transporte(1: Passager, 2: Avion) et Transporte(1: Avion, 2: Passager) sont-ils équivalents ?',
+      ['Oui', 'Non : l’ordre des arcs change le sens'],
+      () => 1,
+      'Les numéros des arcs fixent le rôle de chaque concept. Inverser 1 et 2 change la signification ; la projection compare aussi cet ordre.',
+    ),
   ];
   int? active;
   int? selected;

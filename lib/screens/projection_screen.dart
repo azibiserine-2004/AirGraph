@@ -20,6 +20,10 @@ class _ProjectionScreenState extends State<ProjectionScreen> {
   ConceptGraph knowledge = const ConceptGraph();
   ProjectionResult? result;
   List<String> domainProblems = const [];
+  ConceptGraph fact = const ConceptGraph();
+  var factVersion = 0;
+  String? learnMessage;
+  var learnOk = true;
   var loading = false;
   var showTrace = false;
   var solutionIndex = 0;
@@ -48,6 +52,37 @@ class _ProjectionScreenState extends State<ProjectionScreen> {
       knowledgeVersion++;
       result = null;
       domainProblems = const [];
+    });
+  }
+
+  /// La base apprend un fait : on le joint aux connaissances (jointure sur
+  /// les concepts identiques, puis suppression des doublons).
+  void _learn() {
+    final problems = AviationDomain.validate(fact);
+    if (problems.isNotEmpty) {
+      setState(() {
+        learnMessage = 'Fait refusé : ${problems.join(' ')}';
+        learnOk = false;
+      });
+      return;
+    }
+    final merged = knowledge.nodes.isEmpty
+        ? fact
+        : engine.join(knowledge, fact);
+    final addedNodes = merged.nodes.length - knowledge.nodes.length;
+    final addedArcs = merged.arcs.length - knowledge.arcs.length;
+    setState(() {
+      learnOk = true;
+      if (addedNodes == 0 && addedArcs == 0) {
+        learnMessage = 'Ce fait est déjà connu : la base n’a pas changé.';
+        return;
+      }
+      knowledge = merged;
+      knowledgeVersion++;
+      result = null;
+      domainProblems = const [];
+      learnMessage =
+          'Fait appris : $addedNodes élément(s) et $addedArcs arc(s) ajoutés à la base. Relancez la vérification pour voir la réponse changer.';
     });
   }
 
@@ -353,6 +388,39 @@ class _ProjectionScreenState extends State<ProjectionScreen> {
             );
           },
         ),
+        const SizedBox(height: 28),
+        _ProjectionPanel(
+          eyebrow: 'APPRENDRE UN FAIT',
+          title: 'Enrichir les connaissances',
+          description:
+              'Construisez un fait, puis ajoutez-le aux connaissances : la base apprend. Relancez ensuite la vérification pour voir la réponse changer.',
+          version: factVersion,
+          graph: fact,
+          onChanged: (value) => fact = value,
+          onExample: (value) => setState(() {
+            fact = value;
+            factVersion++;
+          }),
+          highlightedNodes: const {},
+          highlightedArcs: const {},
+        ),
+        const SizedBox(height: 14),
+        Center(
+          child: ElevatedButton.icon(
+            onPressed: _learn,
+            icon: const Icon(Icons.library_add),
+            label: const Text('Ajouter ce fait aux connaissances'),
+          ),
+        ),
+        if (learnMessage != null) ...[
+          const SizedBox(height: 14),
+          StatusBanner(
+            title: learnOk ? 'Base de connaissances mise à jour' : 'Fait refusé',
+            message: learnMessage!,
+            success: learnOk,
+          ),
+        ],
+        const SizedBox(height: 20),
         if (result != null) ...[
           const SizedBox(height: 20),
           _logicCard(context),
