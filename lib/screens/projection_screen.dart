@@ -452,7 +452,7 @@ class _ProjectionScreenState extends State<ProjectionScreen> {
   }
 }
 
-class _ProjectionPanel extends StatelessWidget {
+class _ProjectionPanel extends StatefulWidget {
   const _ProjectionPanel({
     required this.eyebrow,
     required this.title,
@@ -475,11 +475,26 @@ class _ProjectionPanel extends StatelessWidget {
   final Set<String> highlightedArcs;
 
   @override
+  State<_ProjectionPanel> createState() => _ProjectionPanelState();
+}
+
+class _ProjectionPanelState extends State<_ProjectionPanel> {
+  // Nom de l'exemple choisi, affiché dans la barre.
+  String? chosen;
+
+  static const names = {
+    'reservation': 'Passager réserve Billet',
+    'complete': 'Réservation + compagnie',
+    'transport': 'Passager transporté par Airbus A320',
+    'vide': 'Graphe vide (je construis le mien)',
+  };
+
+  @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Text(
-        eyebrow,
+        widget.eyebrow,
         style: const TextStyle(
           color: Color(0xFF8A98AA),
           fontSize: 9,
@@ -488,19 +503,24 @@ class _ProjectionPanel extends StatelessWidget {
         ),
       ),
       const SizedBox(height: 8),
-      Text(title, style: Theme.of(context).textTheme.headlineMedium),
+      Text(widget.title, style: Theme.of(context).textTheme.headlineMedium),
       const SizedBox(height: 6),
-      Text(description),
+      Text(widget.description),
       const SizedBox(height: 13),
       PopupMenuButton<String>(
         tooltip: 'Charger un exemple',
-        onSelected: (value) => onExample(
-          value == 'reservation'
+        onSelected: (value) {
+          setState(() => chosen = names[value]);
+          widget.onExample(
+          value == 'vide'
+              ? const ConceptGraph()
+              : value == 'reservation'
               ? reservationGraph()
               : value == 'complete'
               ? reservationGraph(extended: true)
               : transportGraph(),
-        ),
+          );
+        },
         itemBuilder: (context) => const [
           PopupMenuItem(
             value: 'reservation',
@@ -514,24 +534,32 @@ class _ProjectionPanel extends StatelessWidget {
             value: 'transport',
             child: Text('Passager transporté par Airbus A320'),
           ),
-        ],
-        child: const AbsorbPointer(
-          child: TextField(
-            decoration: InputDecoration(
-              labelText: 'Charger un exemple (facultatif)',
-              suffixIcon: Icon(Icons.expand_more),
-            ),
+          PopupMenuItem(
+            value: 'vide',
+            child: Text('Graphe vide (je construis le mien)'),
           ),
+        ],
+        child: InputDecorator(
+          decoration: const InputDecoration(
+            labelText: 'Charger un exemple (facultatif)',
+            suffixIcon: Icon(Icons.expand_more),
+          ),
+          child: Text(chosen ?? 'Aucun exemple : graphe libre'),
         ),
+      ),
+      const SizedBox(height: 6),
+      const Text(
+        'Vous pouvez aussi écrire votre propre graphe avec l’éditeur ci-dessous : ajoutez des concepts et des relations, ou partez d’un graphe vide.',
+        style: TextStyle(fontSize: 12, color: Color(0xFF8A98AA)),
       ),
       const SizedBox(height: 14),
       GraphEditor(
-        key: ValueKey(version),
-        initialGraph: graph,
-        onChanged: onChanged,
-        title: title,
-        highlightedNodes: highlightedNodes,
-        highlightedArcs: highlightedArcs,
+        key: ValueKey(widget.version),
+        initialGraph: widget.graph,
+        onChanged: widget.onChanged,
+        title: widget.title,
+        highlightedNodes: widget.highlightedNodes,
+        highlightedArcs: widget.highlightedArcs,
         compact: true,
       ),
     ],
