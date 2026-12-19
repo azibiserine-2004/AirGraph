@@ -1,4 +1,4 @@
-﻿import 'package:material_ui/material_ui.dart';
+﻿import 'package:flutter/material.dart';
 
 import '../app_theme.dart';
 
@@ -173,6 +173,9 @@ class _TransformationsScreenState extends State<TransformationsScreen> {
     ],
   );
 
+  // Jointure par restriction : fusionne aussi le même individu si les types sont liés.
+  var restrictJoin = false;
+
   void _joinWith(ConceptGraph other, String name) => setState(() {
     final shared = graph.nodes.any(
       (node) =>
@@ -180,8 +183,13 @@ class _TransformationsScreenState extends State<TransformationsScreen> {
           other.nodes.any(
             (candidate) =>
                 candidate.kind == NodeKind.concept &&
-                candidate.type == node.type &&
-                candidate.referent == node.referent,
+                ((candidate.type == node.type &&
+                        candidate.referent == node.referent) ||
+                    (restrictJoin &&
+                        !node.isGeneric &&
+                        candidate.referent == node.referent &&
+                        (hierarchy.isSameOrSubtype(node.type, candidate.type) ||
+                            hierarchy.isSameOrSubtype(candidate.type, node.type)))),
           ),
     );
     if (!shared) {
@@ -191,11 +199,15 @@ class _TransformationsScreenState extends State<TransformationsScreen> {
       );
       return;
     }
-    graph = engine.join(graph, other);
+    graph = engine.join(graph, other, restrict: restrictJoin);
     selectedId = graph.nodes
         .firstWhere((node) => node.kind == NodeKind.concept)
         .id;
-    _say('Jointure effectuée avec $name, sur les concepts de même type et même référent.');
+    _say(
+      restrictJoin
+          ? 'Jointure par restriction effectuée avec $name : les concepts du même individu sont fusionnés avec le type le plus précis.'
+          : 'Jointure effectuée avec $name, sur les concepts de même type et même référent.',
+    );
   });
 
   void _join() => _joinWith(_landingGraph(), '« Atterrit à ALG »');
@@ -592,6 +604,15 @@ class _TransformationsScreenState extends State<TransformationsScreen> {
             child: Text(
               'Deux concepts sont joints seulement si leur type et leur référent sont identiques. '
               'Pour joindre votre propre graphe, construisez-le d’abord dans « Représentation ».',
+            ),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: restrictJoin,
+            onChanged: (value) => setState(() => restrictJoin = value),
+            title: const Text('Jointure par restriction'),
+            subtitle: const Text(
+              'Fusionne aussi [Avion : F-AGRA] et [Airbus A320 : F-AGRA] en gardant le type le plus précis.',
             ),
           ),
         ],

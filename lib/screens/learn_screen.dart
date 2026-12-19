@@ -1,4 +1,6 @@
-﻿import 'package:material_ui/material_ui.dart';
+﻿import 'package:flutter/material.dart';
+
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_theme.dart';
 import '../sample_data.dart';
@@ -68,6 +70,41 @@ class LearnScreen extends StatefulWidget {
 class _LearnScreenState extends State<LearnScreen> {
   int? selected;
   final completed = <int>{};
+  static const _storageKey = 'airgraph.lessons.done';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadProgress();
+  }
+
+  /// Retrouve les leçons déjà terminées (sauvegardées dans le navigateur).
+  Future<void> _loadProgress() async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final saved = preferences.getStringList(_storageKey) ?? const <String>[];
+      if (!mounted) return;
+      setState(() {
+        completed.addAll(
+          saved.map(int.tryParse).whereType<int>().where((i) => i >= 0 && i < _lessons.length),
+        );
+      });
+    } catch (_) {
+      // Pas de stockage disponible : la progression reste en mémoire.
+    }
+  }
+
+  Future<void> _saveProgress() async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      await preferences.setStringList(
+        _storageKey,
+        completed.map((i) => '$i').toList(),
+      );
+    } catch (_) {
+      // Sauvegarde impossible : on continue sans.
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -231,6 +268,7 @@ class _LearnScreenState extends State<LearnScreen> {
               ElevatedButton.icon(
                 onPressed: () => setState(() {
                   completed.add(index);
+                  _saveProgress();
                   selected = index == _lessons.length - 1 ? null : index + 1;
                 }),
                 icon: const Icon(Icons.check),

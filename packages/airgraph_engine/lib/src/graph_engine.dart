@@ -203,7 +203,7 @@ class GraphEngine {
             .where(
               (target) =>
                   target.kind == NodeKind.relation &&
-                  target.label == node.label,
+                  hierarchy.isSameOrSubrelation(target.label, node.label),
             )
             .toList();
         if (sameLabel.isEmpty) {
@@ -323,7 +323,9 @@ class GraphEngine {
 
   bool _matches(GraphNode source, GraphNode target) {
     if (source.kind != target.kind) return false;
-    if (source.kind == NodeKind.relation) return source.label == target.label;
+    if (source.kind == NodeKind.relation) {
+      return hierarchy.isSameOrSubrelation(target.label, source.label);
+    }
     if (!hierarchy.isSameOrSubtype(target.type, source.type)) return false;
     if (!source.isGeneric && source.referent != target.referent) return false;
     return true;
@@ -413,20 +415,41 @@ class GraphEngine {
     );
   }
 
-  ConceptGraph join(ConceptGraph left, ConceptGraph right) {
+  /// Jointure de deux graphes. Par défaut, seuls les concepts identiques
+  /// (même type, même référent) sont fusionnés. Avec [restrict], deux concepts
+  /// du même individu dont les types sont liés par la hiérarchie sont aussi
+  /// fusionnés, en gardant le type le plus précis (jointure par restriction).
+  ConceptGraph join(
+    ConceptGraph left,
+    ConceptGraph right, {
+    bool restrict = false,
+  }) {
     final mergedNodes = [...left.nodes];
     final rightToMerged = <String, String>{};
     final usedIds = left.nodes.map((node) => node.id).toSet();
     for (final node in right.nodes) {
-      final existing = mergedNodes.where(
+      final existing = mergedNodes.indexWhere(
         (candidate) =>
             candidate.kind == NodeKind.concept &&
             node.kind == NodeKind.concept &&
-            candidate.type == node.type &&
-            candidate.referent == node.referent,
+            ((candidate.type == node.type &&
+                    candidate.referent == node.referent) ||
+                (restrict &&
+                    !candidate.isGeneric &&
+                    candidate.referent == node.referent &&
+                    (hierarchy.isSameOrSubtype(candidate.type, node.type) ||
+                        hierarchy.isSameOrSubtype(node.type, candidate.type)))),
       );
-      if (existing.isNotEmpty) {
-        rightToMerged[node.id] = existing.first.id;
+      if (existing >= 0) {
+        final kept = mergedNodes[existing];
+        rightToMerged[node.id] = kept.id;
+        if (kept.type != node.type &&
+            hierarchy.isSameOrSubtype(node.type, kept.type)) {
+          mergedNodes[existing] = kept.copyWith(
+            type: node.type,
+            label: kept.label == kept.type ? node.type : kept.label,
+          );
+        }
       } else {
         var nextId = node.id;
         var suffix = 2;

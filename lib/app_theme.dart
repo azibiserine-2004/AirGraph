@@ -1,4 +1,4 @@
-﻿import 'package:material_ui/material_ui.dart';
+﻿import 'package:flutter/material.dart';
 
 abstract final class AirColors {
   static const navy = Color(0xFF142B4A);

@@ -1,4 +1,4 @@
-﻿import 'package:material_ui/material_ui.dart';
+﻿import 'package:flutter/material.dart';
 
 import 'package:airgraph_engine/airgraph_engine.dart';
 
@@ -20,6 +20,45 @@ class _LogicScreenState extends State<LogicScreen> {
   LogicTranslation? translation;
   String? error;
   var editorVersion = 0;
+  final formulaController = TextEditingController(
+    text: '∃x, y (Passager(x) ∧ Avion(y) ∧ Transporte(x, y))',
+  );
+  String? formulaMessage;
+  var formulaOk = true;
+
+  @override
+  void dispose() {
+    formulaController.dispose();
+    super.dispose();
+  }
+
+  /// Traduction inverse : de la formule vers le graphe conceptuel.
+  void _fromFormula() {
+    try {
+      final built = engine.graphFromFormula(
+        formulaController.text,
+        TypeHierarchy.aviation,
+        AviationDomain.conceptTypes,
+        AviationDomain.relationNames,
+      );
+      final problems = AviationDomain.validate(built);
+      setState(() {
+        graph = built;
+        editorVersion++;
+        translation = null;
+        error = null;
+        formulaOk = problems.isEmpty;
+        formulaMessage = problems.isEmpty
+            ? 'Graphe construit (${built.nodes.length} éléments, ${built.arcs.length} arcs) et affiché dans l’éditeur ci-dessus. Cliquez sur « Traduire en logique » pour refaire le chemin inverse.'
+            : 'Graphe construit mais non conforme au domaine : ${problems.join(' ')}';
+      });
+    } on ArgumentError catch (exception) {
+      setState(() {
+        formulaOk = false;
+        formulaMessage = exception.message.toString();
+      });
+    }
+  }
 
   /// Lecture pas à pas : chaque concept et chaque relation devient un atome.
   List<String> _reading() {
@@ -155,6 +194,43 @@ class _LogicScreenState extends State<LogicScreen> {
           ),
         ),
       ],
+      const SizedBox(height: 20),
+      SectionCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'De la formule vers le graphe',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Traduction inverse : écrivez une formule (∃x, y (Passager(x) ∧ Avion(y) ∧ Transporte(x, y))) et l’application dessine le graphe conceptuel. Les variables x, y, z donnent des concepts génériques *, un nom en minuscules donne un individu.',
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: formulaController,
+              minLines: 1,
+              maxLines: 3,
+              decoration: const InputDecoration(labelText: 'Formule'),
+            ),
+            const SizedBox(height: 10),
+            ElevatedButton.icon(
+              onPressed: _fromFormula,
+              icon: const Icon(Icons.schema),
+              label: const Text('Construire le graphe'),
+            ),
+            if (formulaMessage != null) ...[
+              const SizedBox(height: 12),
+              StatusBanner(
+                title: formulaOk ? 'Graphe construit' : 'Formule refusée',
+                message: formulaMessage!,
+                success: formulaOk,
+              ),
+            ],
+          ],
+        ),
+      ),
       const SizedBox(height: 20),
       SectionCard(
         child: Column(

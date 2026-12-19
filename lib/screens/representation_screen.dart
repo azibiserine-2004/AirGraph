@@ -1,4 +1,4 @@
-﻿import 'package:material_ui/material_ui.dart';
+﻿import 'package:flutter/material.dart';
 
 import 'package:airgraph_engine/airgraph_engine.dart';
 
@@ -92,6 +92,12 @@ class _RepresentationScreenState extends State<RepresentationScreen> {
           ),
           OutlinedButton.icon(
             onPressed: () async {
+              if (graph.nodes.isEmpty) {
+                _notify(
+                  'Le graphe est vide : il n’y a rien à enregistrer. Construisez d’abord un graphe.',
+                );
+                return;
+              }
               await store.save('representation', graph);
               if (!mounted) return;
               _notify('Graphe enregistré localement.');

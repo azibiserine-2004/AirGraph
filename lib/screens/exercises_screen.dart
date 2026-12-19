@@ -1,4 +1,4 @@
-﻿import 'package:material_ui/material_ui.dart';
+﻿import 'package:flutter/material.dart';
 
 import '../app_theme.dart';
 
@@ -184,6 +184,34 @@ class _ExercisesScreenState extends State<ExercisesScreen> {
       ['Oui', 'Non : l’ordre des arcs change le sens'],
       () => 1,
       'Les numéros des arcs fixent le rôle de chaque concept. Inverser 1 et 2 change la signification ; la projection compare aussi cet ordre.',
+    ),
+    _Exercise(
+      'Hiérarchie des relations',
+      'Q cherche Transporte(Passager, Avion) et K contient Embarque sur(Passager, Avion). Q se projette-t-il dans K ?',
+      [
+        'Oui : Embarque sur est une sous-relation de Transporte',
+        'Non : les noms des relations sont différents',
+      ],
+      () => 0,
+      'Les relations ont aussi une hiérarchie : Embarque sur ⊑ Transporte. Si un passager embarque sur un avion, alors cet avion le transporte. L’inverse est faux : Transporte ne se projette pas dans Embarque sur.',
+    ),
+    _Exercise(
+      'Jointure par restriction',
+      'Les graphes [Avion : F-AGRA] et [Airbus A320 : F-AGRA] sont joints par restriction. Quel type garde le concept fusionné ?',
+      ['Avion', 'Airbus A320', 'Les deux concepts restent séparés'],
+      () => 1,
+      'Même individu F-AGRA et types liés par la hiérarchie : on fusionne et on garde le type le plus précis, Airbus A320. La jointure simple, elle, laisserait deux concepts.',
+    ),
+    _Exercise(
+      'Preuve par déduction',
+      'Pour vérifier qu’un graphe-question Q se projette dans K, quel calcul logique équivalent peut-on faire ?',
+      [
+        'Déduire formule(Q) de formule(K) et des règles de hiérarchie',
+        'Déduire formule(K) de formule(Q)',
+        'Comparer seulement le nombre de concepts',
+      ],
+      () => 0,
+      'Les ∃ de K deviennent des constantes, les ∃ de Q des variables à instancier : si une substitution rend tous les atomes de Q vrais dans K (hiérarchie incluse), Q est déduit. L’écran Projection montre les deux calculs côte à côte.',
     ),
   ];
   int? active;

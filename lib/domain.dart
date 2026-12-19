@@ -38,6 +38,7 @@ abstract final class AviationDomain {
     'Transporte': ['Passager', 'Avion'],
     'Subit': ['Vol', 'Événement'],
     'Atterrit à': ['Avion', 'Aéroport'],
+    'Embarque sur': ['Passager', 'Avion'],
   };
 
   static List<String> get relationNames => relationSignatures.keys.toList();
@@ -171,5 +172,111 @@ abstract final class AviationDomain {
       }
     }
     return problems;
+  }
+}
+
+/// Base de connaissances unique, partagée entre « Projection » (le graphe de
+/// connaissances) et « Raisonnement » (faits, règles, propositions).
+abstract final class SharedKnowledge {
+  /// Graphe de connaissances : ce que la base sait sous forme de graphe.
+  static ConceptGraph graph = const ConceptGraph();
+
+  /// Faits propositionnels connus (M, T, R, C, ...).
+  static final Set<String> facts = <String>{};
+
+  /// Propositions et leur signification.
+  static final Map<String, String> labels = {
+    'M': 'Météo mauvaise',
+    'T': 'Panne technique',
+    'R': 'Retard',
+    'C': 'Correspondance manquée',
+  };
+
+  /// Règles de la base (modifiables dans « Raisonnement »).
+  static final List<Rule> rules = [...ReasoningEngine.aviationRules];
+
+  static bool loaded = false;
+
+  static void resetRules() {
+    rules
+      ..clear()
+      ..addAll(ReasoningEngine.aviationRules);
+  }
+
+  /// Faits lus dans le graphe : un concept [Événement : Retard] donne R, etc.
+  static Set<String> factsFromGraph() {
+    final found = <String>{};
+    for (final node in graph.nodes) {
+      if (node.kind != NodeKind.concept ||
+          node.type != 'Événement' ||
+          node.isGeneric) {
+        continue;
+      }
+      final ref = node.referent!.toLowerCase();
+      for (final entry in labels.entries) {
+        final label = entry.value.toLowerCase();
+        if (label == ref ||
+            (ref.length >= 3 && (label.contains(ref) || ref.contains(label)))) {
+          found.add(entry.key);
+        }
+      }
+      if (ref.contains('météo') || ref.contains('meteo')) found.add('M');
+      if (ref.contains('panne')) found.add('T');
+      if (ref.contains('retard')) found.add('R');
+      if (ref.contains('correspondance')) found.add('C');
+    }
+    return found;
+  }
+
+  /// Inscrit un fait dans le graphe : [Vol] –(Subit)→ [Événement : …].
+  static void recordEvent(String proposition) {
+    final name = labels[proposition] ?? proposition;
+    final exists = graph.nodes.any(
+      (n) =>
+          n.kind == NodeKind.concept &&
+          n.type == 'Événement' &&
+          n.referent == name,
+    );
+    if (exists) return;
+    final baseY = graph.nodes.isEmpty
+        ? 40.0
+        : graph.nodes.fold<double>(
+                0,
+                (m, n) => n.position.dy > m ? n.position.dy : m,
+              ) +
+              120;
+    final small = ConceptGraph(
+      nodes: [
+        GraphNode(
+          id: 'ev_v',
+          label: 'Vol',
+          kind: NodeKind.concept,
+          type: 'Vol',
+          referent: '*',
+          position: GraphPoint(60, baseY),
+        ),
+        GraphNode(
+          id: 'ev_e',
+          label: name,
+          kind: NodeKind.concept,
+          type: 'Événement',
+          referent: name,
+          position: GraphPoint(300, baseY),
+        ),
+        GraphNode(
+          id: 'ev_r',
+          label: 'Subit',
+          kind: NodeKind.relation,
+          position: GraphPoint(180, baseY + 70),
+        ),
+      ],
+      arcs: const [
+        GraphArc(id: 'ev_a1', from: 'ev_r', to: 'ev_v', argument: 1),
+        GraphArc(id: 'ev_a2', from: 'ev_r', to: 'ev_e', argument: 2),
+      ],
+    );
+    graph = graph.nodes.isEmpty
+        ? small
+        : const GraphEngine().join(graph, small);
   }
 }

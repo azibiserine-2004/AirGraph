@@ -1,8 +1,9 @@
-﻿import 'package:material_ui/material_ui.dart';
+﻿import 'package:flutter/material.dart';
 
 import 'package:airgraph_engine/airgraph_engine.dart';
 
 import '../domain.dart';
+import '../knowledge_store.dart';
 import '../sample_data.dart';
 import '../widgets/common.dart';
 import '../widgets/graph_editor.dart';
@@ -29,6 +30,23 @@ class _ProjectionScreenState extends State<ProjectionScreen> {
   var solutionIndex = 0;
   var queryVersion = 0;
   var knowledgeVersion = 0;
+  // Vrai quand la base partagée est chargée : on peut alors la mettre à jour.
+  var synced = false;
+
+  @override
+  void initState() {
+    super.initState();
+    KnowledgeStore.ensureLoaded().then((_) {
+      if (!mounted) return;
+      setState(() {
+        synced = true;
+        if (SharedKnowledge.graph.nodes.isNotEmpty && knowledge.nodes.isEmpty) {
+          knowledge = SharedKnowledge.graph;
+          knowledgeVersion++;
+        }
+      });
+    });
+  }
 
   void _load({required bool target, required ConceptGraph graph}) {
     setState(() {
@@ -78,6 +96,8 @@ class _ProjectionScreenState extends State<ProjectionScreen> {
         return;
       }
       knowledge = merged;
+      SharedKnowledge.graph = merged;
+      KnowledgeStore.save();
       knowledgeVersion++;
       result = null;
       domainProblems = const [];
@@ -198,6 +218,62 @@ class _ProjectionScreenState extends State<ProjectionScreen> {
     }
   }
 
+  /// Théorème du cours : Q se projette dans K ⇔ formule(Q) se déduit de
+  /// formule(K) et des règles de hiérarchie. On fait les deux calculs.
+  Widget _entailCard(BuildContext context) {
+    EntailmentResult? proof;
+    String? problem;
+    try {
+      proof = const LogicEngine().entails(
+        knowledge,
+        query,
+        TypeHierarchy.aviation,
+      );
+    } on ArgumentError catch (error) {
+      problem = error.message.toString();
+    }
+    final projects = result!.exists;
+    return SectionCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Vérification par déduction logique',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Q se projette dans K si et seulement si la formule de Q se déduit de la formule de K et des règles de hiérarchie. Les deux calculs sont faits séparément.',
+          ),
+          const SizedBox(height: 12),
+          if (proof == null)
+            Text('Déduction impossible : $problem')
+          else ...[
+            Text(
+              'Projection : ${projects ? 'oui' : 'non'}   ·   Déduction : ${proof.entailed ? 'oui' : 'non'}',
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              proof.entailed == projects
+                  ? '✔ Les deux méthodes concordent.'
+                  : '⚠ Les deux méthodes divergent : notez ce cas, il est à étudier.',
+            ),
+            const SizedBox(height: 10),
+            for (final line in proof.steps)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text(
+                  line,
+                  style: const TextStyle(fontSize: 12.5, height: 1.5),
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _logicCard(BuildContext context) {
     final exists = result!.exists;
     return SectionCard(
@@ -238,6 +314,8 @@ class _ProjectionScreenState extends State<ProjectionScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // La base de connaissances est partagée avec l'écran « Raisonnement ».
+    if (synced) SharedKnowledge.graph = knowledge;
     final solutions = result?.solutions ?? const <ProjectionSolution>[];
     final shown = solutionIndex < solutions.length ? solutionIndex : 0;
     final mapping = solutions.isEmpty
@@ -424,6 +502,8 @@ class _ProjectionScreenState extends State<ProjectionScreen> {
         if (result != null) ...[
           const SizedBox(height: 20),
           _logicCard(context),
+          const SizedBox(height: 20),
+          _entailCard(context),
         ],
         if (result?.exists ?? false) ...[
           const SizedBox(height: 20),
