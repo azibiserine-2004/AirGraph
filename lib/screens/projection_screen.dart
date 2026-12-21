@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 
 import 'package:airgraph_engine/airgraph_engine.dart';
 
@@ -17,11 +17,11 @@ class ProjectionScreen extends StatefulWidget {
 
 class _ProjectionScreenState extends State<ProjectionScreen> {
   static const engine = GraphEngine();
-  ConceptGraph query = const ConceptGraph();
-  ConceptGraph knowledge = const ConceptGraph();
+  ConceptGraph query = SharedGraphs.projectionQuery;
+  ConceptGraph knowledge = SharedGraphs.projectionKnowledge;
   ProjectionResult? result;
   List<String> domainProblems = const [];
-  ConceptGraph fact = const ConceptGraph();
+  ConceptGraph fact = SharedGraphs.projectionFact;
   var factVersion = 0;
   String? learnMessage;
   var learnOk = true;
@@ -42,6 +42,7 @@ class _ProjectionScreenState extends State<ProjectionScreen> {
         synced = true;
         if (SharedKnowledge.graph.nodes.isNotEmpty && knowledge.nodes.isEmpty) {
           knowledge = SharedKnowledge.graph;
+          SharedGraphs.projectionKnowledge = knowledge;
           knowledgeVersion++;
         }
       });
@@ -52,9 +53,11 @@ class _ProjectionScreenState extends State<ProjectionScreen> {
     setState(() {
       if (target) {
         knowledge = graph;
+        SharedGraphs.projectionKnowledge = graph;
         knowledgeVersion++;
       } else {
         query = graph;
+        SharedGraphs.projectionQuery = graph;
         queryVersion++;
       }
       result = null;
@@ -65,8 +68,10 @@ class _ProjectionScreenState extends State<ProjectionScreen> {
   void _loadTransformedPair() {
     setState(() {
       query = SharedGraphs.transformed;
+      SharedGraphs.projectionQuery = query;
       queryVersion++;
       knowledge = SharedGraphs.original;
+      SharedGraphs.projectionKnowledge = knowledge;
       knowledgeVersion++;
       result = null;
       domainProblems = const [];
@@ -84,9 +89,8 @@ class _ProjectionScreenState extends State<ProjectionScreen> {
       });
       return;
     }
-    final merged = knowledge.nodes.isEmpty
-        ? fact
-        : engine.join(knowledge, fact);
+    final merged =
+        knowledge.nodes.isEmpty ? fact : engine.join(knowledge, fact);
     final addedNodes = merged.nodes.length - knowledge.nodes.length;
     final addedArcs = merged.arcs.length - knowledge.arcs.length;
     setState(() {
@@ -96,6 +100,7 @@ class _ProjectionScreenState extends State<ProjectionScreen> {
         return;
       }
       knowledge = merged;
+      SharedGraphs.projectionKnowledge = merged;
       SharedKnowledge.graph = merged;
       KnowledgeStore.save();
       knowledgeVersion++;
@@ -303,9 +308,85 @@ class _ProjectionScreenState extends State<ProjectionScreen> {
             child: Text(
               exists
                   ? 'Une projection existe : Q se déduit de K, avec les règles de hiérarchie des types (K ∧ hiérarchie ⊨ Q). '
-                        'Chaque * de Q est un ∃ qui trouve son témoin dans K.'
+                      'Chaque * de Q est un ∃ qui trouve son témoin dans K.'
                   : 'Aucune projection : on ne peut pas prouver Q à partir de K par projection.',
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _exportGraph(bool target) async {
+    final graph = target ? knowledge : query;
+    final controller = TextEditingController(text: graph.encode());
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(target
+            ? 'Exporter les connaissances JSON'
+            : 'Exporter la recherche JSON'),
+        content: SizedBox(
+          width: 520,
+          child: TextField(
+            controller: controller,
+            readOnly: true,
+            maxLines: 12,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Fermer'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _importGraph(bool target) async {
+    final controller = TextEditingController();
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(target
+            ? 'Importer les connaissances JSON'
+            : 'Importer la recherche JSON'),
+        content: SizedBox(
+          width: 520,
+          child: TextField(
+            controller: controller,
+            maxLines: 12,
+            decoration:
+                const InputDecoration(hintText: 'Collez ici le JSON du graphe'),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Annuler'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              try {
+                final graph = ConceptGraph.decode(controller.text);
+                Navigator.pop(context);
+                _load(target: target, graph: graph);
+              } on FormatException {
+                setState(() {
+                  domainProblems = const [
+                    'JSON invalide : impossible d’importer ce graphe.'
+                  ];
+                });
+              } catch (_) {
+                setState(() {
+                  domainProblems = const [
+                    'Le contenu JSON ne correspond pas à un graphe.'
+                  ];
+                });
+              }
+            },
+            child: const Text('Importer'),
           ),
         ],
       ),
@@ -332,7 +413,8 @@ class _ProjectionScreenState extends State<ProjectionScreen> {
       children: [
         const PageHeading(
           title: 'Projection des graphes',
-          subtitle: 'Recherchez une structure en préservant les types, individus, relations et arguments.',
+          subtitle:
+              'Recherchez une structure en préservant les types, individus, relations et arguments.',
         ),
         const SizedBox(height: 22),
         const SoftInfo(
@@ -348,16 +430,14 @@ class _ProjectionScreenState extends State<ProjectionScreen> {
           runSpacing: 10,
           children: [
             OutlinedButton.icon(
-              onPressed: hasMine
-                  ? () => _load(target: false, graph: mine)
-                  : null,
+              onPressed:
+                  hasMine ? () => _load(target: false, graph: mine) : null,
               icon: const Icon(Icons.download),
               label: const Text('Mon graphe (Représentation) → recherche'),
             ),
             OutlinedButton.icon(
-              onPressed: hasMine
-                  ? () => _load(target: true, graph: mine)
-                  : null,
+              onPressed:
+                  hasMine ? () => _load(target: true, graph: mine) : null,
               icon: const Icon(Icons.download),
               label: const Text('Mon graphe (Représentation) → connaissances'),
             ),
@@ -367,6 +447,26 @@ class _ProjectionScreenState extends State<ProjectionScreen> {
               label: const Text(
                 'Graphe transformé → recherche, graphe d’origine → connaissances',
               ),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => _exportGraph(false),
+              icon: const Icon(Icons.upload_file),
+              label: const Text('Exporter la recherche JSON'),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => _importGraph(false),
+              icon: const Icon(Icons.download),
+              label: const Text('Importer la recherche JSON'),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => _exportGraph(true),
+              icon: const Icon(Icons.upload_file),
+              label: const Text('Exporter les connaissances JSON'),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => _importGraph(true),
+              icon: const Icon(Icons.download),
+              label: const Text('Importer les connaissances JSON'),
             ),
           ],
         ),
@@ -397,7 +497,7 @@ class _ProjectionScreenState extends State<ProjectionScreen> {
         if (domainProblems.isNotEmpty) ...[
           const SizedBox(height: 18),
           StatusBanner(
-            title: 'Graphe hors du domaine aérien : projection non lancée',
+            title: 'Graphe incomplet ou incohérent : projection non lancée',
             message: domainProblems.join('\n'),
             success: false,
           ),
@@ -430,6 +530,7 @@ class _ProjectionScreenState extends State<ProjectionScreen> {
               graph: query,
               onChanged: (value) {
                 query = value;
+                SharedGraphs.projectionQuery = value;
                 _reset();
               },
               onExample: (value) => _load(target: false, graph: value),
@@ -445,6 +546,7 @@ class _ProjectionScreenState extends State<ProjectionScreen> {
               graph: knowledge,
               onChanged: (value) {
                 knowledge = value;
+                SharedGraphs.projectionKnowledge = value;
                 _reset();
               },
               onExample: (value) => _load(target: true, graph: value),
@@ -474,9 +576,13 @@ class _ProjectionScreenState extends State<ProjectionScreen> {
               'Construisez un fait, puis ajoutez-le aux connaissances : la base apprend. Relancez ensuite la vérification pour voir la réponse changer.',
           version: factVersion,
           graph: fact,
-          onChanged: (value) => fact = value,
+          onChanged: (value) {
+            fact = value;
+            SharedGraphs.projectionFact = value;
+          },
           onExample: (value) => setState(() {
             fact = value;
+            SharedGraphs.projectionFact = value;
             factVersion++;
           }),
           highlightedNodes: const {},
@@ -493,7 +599,11 @@ class _ProjectionScreenState extends State<ProjectionScreen> {
         if (learnMessage != null) ...[
           const SizedBox(height: 14),
           StatusBanner(
-            title: learnOk ? 'Base de connaissances mise à jour' : 'Fait refusé',
+            title: learnOk
+                ? (learnMessage?.startsWith('Ce fait est déjà connu') == true
+                    ? 'Aucune modification'
+                    : 'Base de connaissances mise à jour')
+                : 'Fait refusé',
             message: learnMessage!,
             success: learnOk,
           ),
@@ -571,77 +681,77 @@ class _ProjectionPanelState extends State<_ProjectionPanel> {
 
   @override
   Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(
-        widget.eyebrow,
-        style: const TextStyle(
-          color: Color(0xFF8A98AA),
-          fontSize: 9,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 1.4,
-        ),
-      ),
-      const SizedBox(height: 8),
-      Text(widget.title, style: Theme.of(context).textTheme.headlineMedium),
-      const SizedBox(height: 6),
-      Text(widget.description),
-      const SizedBox(height: 13),
-      PopupMenuButton<String>(
-        tooltip: 'Charger un exemple',
-        onSelected: (value) {
-          setState(() => chosen = names[value]);
-          widget.onExample(
-          value == 'vide'
-              ? const ConceptGraph()
-              : value == 'reservation'
-              ? reservationGraph()
-              : value == 'complete'
-              ? reservationGraph(extended: true)
-              : transportGraph(),
-          );
-        },
-        itemBuilder: (context) => const [
-          PopupMenuItem(
-            value: 'reservation',
-            child: Text('Passager réserve Billet'),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            widget.eyebrow,
+            style: const TextStyle(
+              color: Color(0xFF8A98AA),
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 1.4,
+            ),
           ),
-          PopupMenuItem(
-            value: 'complete',
-            child: Text('Réservation + compagnie'),
+          const SizedBox(height: 8),
+          Text(widget.title, style: Theme.of(context).textTheme.headlineMedium),
+          const SizedBox(height: 6),
+          Text(widget.description),
+          const SizedBox(height: 13),
+          PopupMenuButton<String>(
+            tooltip: 'Charger un exemple',
+            onSelected: (value) {
+              setState(() => chosen = names[value]);
+              widget.onExample(
+                value == 'vide'
+                    ? const ConceptGraph()
+                    : value == 'reservation'
+                        ? reservationGraph()
+                        : value == 'complete'
+                            ? reservationGraph(extended: true)
+                            : transportGraph(),
+              );
+            },
+            itemBuilder: (context) => const [
+              PopupMenuItem(
+                value: 'reservation',
+                child: Text('Passager réserve Billet'),
+              ),
+              PopupMenuItem(
+                value: 'complete',
+                child: Text('Réservation + compagnie'),
+              ),
+              PopupMenuItem(
+                value: 'transport',
+                child: Text('Passager transporté par Airbus A320'),
+              ),
+              PopupMenuItem(
+                value: 'vide',
+                child: Text('Graphe vide (je construis le mien)'),
+              ),
+            ],
+            child: InputDecorator(
+              decoration: const InputDecoration(
+                labelText: 'Charger un exemple (facultatif)',
+                suffixIcon: Icon(Icons.expand_more),
+              ),
+              child: Text(chosen ?? 'Aucun exemple : graphe libre'),
+            ),
           ),
-          PopupMenuItem(
-            value: 'transport',
-            child: Text('Passager transporté par Airbus A320'),
+          const SizedBox(height: 6),
+          const Text(
+            'Vous pouvez aussi écrire votre propre graphe avec l’éditeur ci-dessous : ajoutez des concepts et des relations, ou partez d’un graphe vide.',
+            style: TextStyle(fontSize: 12, color: Color(0xFF8A98AA)),
           ),
-          PopupMenuItem(
-            value: 'vide',
-            child: Text('Graphe vide (je construis le mien)'),
+          const SizedBox(height: 14),
+          GraphEditor(
+            key: ValueKey(widget.version),
+            initialGraph: widget.graph,
+            onChanged: widget.onChanged,
+            title: widget.title,
+            highlightedNodes: widget.highlightedNodes,
+            highlightedArcs: widget.highlightedArcs,
+            compact: true,
           ),
         ],
-        child: InputDecorator(
-          decoration: const InputDecoration(
-            labelText: 'Charger un exemple (facultatif)',
-            suffixIcon: Icon(Icons.expand_more),
-          ),
-          child: Text(chosen ?? 'Aucun exemple : graphe libre'),
-        ),
-      ),
-      const SizedBox(height: 6),
-      const Text(
-        'Vous pouvez aussi écrire votre propre graphe avec l’éditeur ci-dessous : ajoutez des concepts et des relations, ou partez d’un graphe vide.',
-        style: TextStyle(fontSize: 12, color: Color(0xFF8A98AA)),
-      ),
-      const SizedBox(height: 14),
-      GraphEditor(
-        key: ValueKey(widget.version),
-        initialGraph: widget.graph,
-        onChanged: widget.onChanged,
-        title: widget.title,
-        highlightedNodes: widget.highlightedNodes,
-        highlightedArcs: widget.highlightedArcs,
-        compact: true,
-      ),
-    ],
-  );
+      );
 }

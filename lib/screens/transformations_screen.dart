@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 
 import '../app_theme.dart';
 
@@ -58,9 +58,8 @@ class _TransformationsScreenState extends State<TransformationsScreen> {
 
   void _loadMine() {
     final mine = SharedGraphs.representation;
-    final concepts = mine.nodes
-        .where((node) => node.kind == NodeKind.concept)
-        .toList();
+    final concepts =
+        mine.nodes.where((node) => node.kind == NodeKind.concept).toList();
     setState(() {
       if (concepts.isEmpty) {
         _say(
@@ -99,15 +98,16 @@ class _TransformationsScreenState extends State<TransformationsScreen> {
   }
 
   void _generalizeReferent() => setState(() {
-    graph = engine.generalizeReferent(graph, selectedId);
-    _say('Le référent est maintenant générique (*).');
-  });
+        graph = engine.generalizeReferent(graph, selectedId);
+        _say('Le référent est maintenant générique (*).');
+      });
 
   void _specializeReferent() {
     final name = referentController.text.trim();
     if (name.isEmpty || name == '*') {
       setState(
-        () => _say('Écrivez le nom de l’individu (par exemple Rahma).', ok: false),
+        () => _say('Écrivez le nom de l’individu (par exemple Rahma).',
+            ok: false),
       );
       return;
     }
@@ -138,77 +138,84 @@ class _TransformationsScreenState extends State<TransformationsScreen> {
   }
 
   ConceptGraph _landingGraph() => const ConceptGraph(
-    nodes: [
-      GraphNode(
-        id: 'shared-aircraft',
-        label: 'F-AGRA',
-        kind: NodeKind.concept,
-        type: 'Airbus A320',
-        referent: 'F-AGRA',
-        position: GraphPoint(100, 300),
-      ),
-      GraphNode(
-        id: 'airport',
-        label: 'ALG',
-        kind: NodeKind.concept,
-        type: 'Aéroport',
-        referent: 'ALG',
-        position: GraphPoint(510, 300),
-      ),
-      GraphNode(
-        id: 'lands',
-        label: 'Atterrit à',
-        kind: NodeKind.relation,
-        position: GraphPoint(305, 350),
-      ),
-    ],
-    arcs: [
-      GraphArc(
-        id: 'lands-1',
-        from: 'lands',
-        to: 'shared-aircraft',
-        argument: 1,
-      ),
-      GraphArc(id: 'lands-2', from: 'lands', to: 'airport', argument: 2),
-    ],
-  );
+        nodes: [
+          GraphNode(
+            id: 'shared-aircraft',
+            label: 'F-AGRA',
+            kind: NodeKind.concept,
+            type: 'Airbus A320',
+            referent: 'F-AGRA',
+            position: GraphPoint(100, 300),
+          ),
+          GraphNode(
+            id: 'airport',
+            label: 'ALG',
+            kind: NodeKind.concept,
+            type: 'Aéroport',
+            referent: 'ALG',
+            position: GraphPoint(510, 300),
+          ),
+          GraphNode(
+            id: 'lands',
+            label: 'Atterrit à',
+            kind: NodeKind.relation,
+            position: GraphPoint(305, 350),
+          ),
+        ],
+        arcs: [
+          GraphArc(
+            id: 'lands-1',
+            from: 'lands',
+            to: 'shared-aircraft',
+            argument: 1,
+          ),
+          GraphArc(id: 'lands-2', from: 'lands', to: 'airport', argument: 2),
+        ],
+      );
 
   // Jointure par restriction : fusionne aussi le même individu si les types sont liés.
   var restrictJoin = false;
 
   void _joinWith(ConceptGraph other, String name) => setState(() {
-    final shared = graph.nodes.any(
-      (node) =>
-          node.kind == NodeKind.concept &&
-          other.nodes.any(
-            (candidate) =>
-                candidate.kind == NodeKind.concept &&
-                ((candidate.type == node.type &&
-                        candidate.referent == node.referent) ||
-                    (restrictJoin &&
-                        !node.isGeneric &&
-                        candidate.referent == node.referent &&
-                        (hierarchy.isSameOrSubtype(node.type, candidate.type) ||
-                            hierarchy.isSameOrSubtype(candidate.type, node.type)))),
-          ),
-    );
-    if (!shared) {
-      _say(
-        'Jointure impossible avec $name : aucun concept identique (même type et même référent) dans les deux graphes.',
-        ok: false,
-      );
-      return;
-    }
-    graph = engine.join(graph, other, restrict: restrictJoin);
-    selectedId = graph.nodes
-        .firstWhere((node) => node.kind == NodeKind.concept)
-        .id;
-    _say(
-      restrictJoin
-          ? 'Jointure par restriction effectuée avec $name : les concepts du même individu sont fusionnés avec le type le plus précis.'
-          : 'Jointure effectuée avec $name, sur les concepts de même type et même référent.',
-    );
-  });
+        final shared = graph.nodes.any(
+          (node) =>
+              node.kind == NodeKind.concept &&
+              !node.isGeneric &&
+              other.nodes.any(
+                (candidate) =>
+                    candidate.kind == NodeKind.concept &&
+                    !candidate.isGeneric &&
+                    ((candidate.type == node.type &&
+                            candidate.referent == node.referent) ||
+                        (restrictJoin &&
+                            !node.isGeneric &&
+                            candidate.referent == node.referent &&
+                            (hierarchy.isSameOrSubtype(
+                                    node.type, candidate.type) ||
+                                hierarchy.isSameOrSubtype(
+                                    candidate.type, node.type)))),
+              ),
+        );
+        if (!shared) {
+          _say(
+            'Jointure impossible avec $name : aucun concept identique (même type et même référent) dans les deux graphes.',
+            ok: false,
+          );
+          return;
+        }
+        graph = engine.join(
+          graph,
+          other,
+          restrict: restrictJoin,
+        );
+        selectedId =
+            graph.nodes.firstWhere((node) => node.kind == NodeKind.concept).id;
+        _say(
+          restrictJoin
+              ? 'Jointure par restriction effectuée avec $name : les concepts du même individu sont fusionnés avec le type le plus précis.'
+              : 'Jointure effectuée avec $name, sur les concepts de même type et même référent.',
+        );
+      });
 
   void _join() => _joinWith(_landingGraph(), '« Atterrit à ALG »');
 
@@ -232,9 +239,7 @@ class _TransformationsScreenState extends State<TransformationsScreen> {
       ],
       arcs: [
         ...graph.arcs,
-        ...graph.arcs
-            .where((arc) => arc.from == relation.id)
-            .map(
+        ...graph.arcs.where((arc) => arc.from == relation.id).map(
               (arc) => GraphArc(
                 id: '${arc.id}-double',
                 from: duplicateId,
@@ -256,9 +261,8 @@ class _TransformationsScreenState extends State<TransformationsScreen> {
     SharedGraphs.original = original;
     SharedGraphs.transformed = graph;
 
-    final concepts = graph.nodes
-        .where((node) => node.kind == NodeKind.concept)
-        .toList();
+    final concepts =
+        graph.nodes.where((node) => node.kind == NodeKind.concept).toList();
     if (!concepts.any((node) => node.id == selectedId)) {
       selectedId = concepts.first.id;
     }
@@ -268,7 +272,8 @@ class _TransformationsScreenState extends State<TransformationsScreen> {
       children: [
         const PageHeading(
           title: 'Généralisation et spécialisation',
-          subtitle: 'Transformez réellement les types, référents et structures de vos graphes.',
+          subtitle:
+              'Transformez réellement les types, référents et structures de vos graphes.',
         ),
         const SizedBox(height: 22),
         const SoftInfo(
@@ -311,7 +316,8 @@ class _TransformationsScreenState extends State<TransformationsScreen> {
         const SizedBox(height: 20),
         LayoutBuilder(
           builder: (context, constraints) {
-            final controls = SectionCard(child: _controls(context, concepts, children));
+            final controls =
+                SectionCard(child: _controls(context, concepts, children));
             final canvas = SectionCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -394,10 +400,10 @@ class _TransformationsScreenState extends State<TransformationsScreen> {
     final verdict = forward && backward
         ? 'Les deux graphes sont équivalents : aucune précision perdue ni gagnée.'
         : forward
-        ? 'Le graphe transformé est plus général : il se projette dans l’original, mais pas l’inverse.'
-        : backward
-        ? 'Le graphe transformé est plus précis : l’original se projette dans le transformé, mais pas l’inverse.'
-        : 'Les deux graphes ne sont pas comparables par projection.';
+            ? 'Le graphe transformé est plus général : il se projette dans l’original, mais pas l’inverse.'
+            : backward
+                ? 'Le graphe transformé est plus précis : l’original se projette dans le transformé, mais pas l’inverse.'
+                : 'Les deux graphes ne sont pas comparables par projection.';
     String mark(bool ok) => ok ? '✔' : '✘';
     return SoftInfo(
       child: Column(
@@ -418,10 +424,17 @@ class _TransformationsScreenState extends State<TransformationsScreen> {
   }
 
   /// Formule logique du graphe courant et validité vis-à-vis du domaine :
-/// on voit comment chaque transformation change la formule.
+  /// on voit comment chaque transformation change la formule.
   Widget _logicBox() {
     final problems = AviationDomain.validate(graph);
-    final formula = LogicEngine().translate(graph).formula;
+    String formula;
+    String? formulaProblem;
+    try {
+      formula = LogicEngine().translate(graph).formula;
+    } on ArgumentError catch (error) {
+      formula = 'Formule indisponible';
+      formulaProblem = error.message.toString();
+    }
     return SoftInfo(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -432,13 +445,23 @@ class _TransformationsScreenState extends State<TransformationsScreen> {
           ),
           const SizedBox(height: 6),
           Text(formula, style: const TextStyle(fontSize: 12.5, height: 1.5)),
+          if (formulaProblem != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              formulaProblem,
+              style: const TextStyle(
+                color: AirColors.error,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
           const SizedBox(height: 8),
           Text(
             problems.isEmpty
                 ? 'Graphe valide pour le domaine du transport aérien.'
                 : 'Attention : ${problems.join(' ')}',
             style: TextStyle(
-              color: problems.isEmpty ? AirColors.success : Colors.red,
+              color: problems.isEmpty ? AirColors.success : AirColors.error,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -476,8 +499,8 @@ class _TransformationsScreenState extends State<TransformationsScreen> {
           mode == 0
               ? 'Du particulier au général'
               : mode == 1
-              ? 'Du général au particulier'
-              : 'Combiner et nettoyer',
+                  ? 'Du général au particulier'
+                  : 'Combiner et nettoyer',
           style: Theme.of(context).textTheme.titleLarge,
         ),
         const SizedBox(height: 10),
@@ -485,8 +508,8 @@ class _TransformationsScreenState extends State<TransformationsScreen> {
           mode == 0
               ? 'Remplacez un type par son parent ou un individu par *.'
               : mode == 1
-              ? 'Remplacez * par un individu, ou restreignez le type vers l’un de ses sous-types.'
-              : 'Joignez des graphes sur leurs concepts identiques et simplifiez les doublons.',
+                  ? 'Remplacez * par un individu, ou restreignez le type vers l’un de ses sous-types.'
+                  : 'Joignez des graphes sur leurs concepts identiques et simplifiez les doublons.',
         ),
         const SizedBox(height: 20),
         OutlinedButton.icon(
@@ -565,14 +588,13 @@ class _TransformationsScreenState extends State<TransformationsScreen> {
           ],
           const SizedBox(height: 8),
           OutlinedButton(
-            onPressed:
-                selected.type != 'Avion' &&
+            onPressed: selected.type != 'Avion' &&
                     hierarchy.isSameOrSubtype(selected.type, 'Avion')
                 ? () => setState(() {
-                    final previous = selected.type;
-                    graph = engine.generalizeType(graph, selectedId, 'Avion');
-                    _say('$previous a été généralisé directement en Avion.');
-                  })
+                      final previous = selected.type;
+                      graph = engine.generalizeType(graph, selectedId, 'Avion');
+                      _say('$previous a été généralisé directement en Avion.');
+                    })
                 : null,
             child: const Text('Remonter directement au type Avion'),
           ),
@@ -587,9 +609,9 @@ class _TransformationsScreenState extends State<TransformationsScreen> {
             onPressed: SharedGraphs.representation.nodes.isEmpty
                 ? null
                 : () => _joinWith(
-                    SharedGraphs.representation,
-                    'votre graphe de Représentation',
-                  ),
+                      SharedGraphs.representation,
+                      'votre graphe de Représentation',
+                    ),
             icon: const Icon(Icons.merge_type),
             label: const Text('Joindre avec mon graphe (Représentation)'),
           ),
@@ -668,17 +690,17 @@ class _TypeTree extends StatelessWidget {
     final background = isSelected
         ? AirColors.blue
         : isAncestor
-        ? AirColors.sky
-        : isDescendant
-        ? const Color(0xFFD7F6FA)
-        : Colors.white;
+            ? AirColors.sky
+            : isDescendant
+                ? const Color(0xFFD7F6FA)
+                : Colors.white;
     final border = isSelected
         ? AirColors.blue
         : isAncestor
-        ? AirColors.blue
-        : isDescendant
-        ? AirColors.cyan
-        : AirColors.border;
+            ? AirColors.blue
+            : isDescendant
+                ? AirColors.cyan
+                : AirColors.border;
     return Padding(
       padding: EdgeInsets.only(left: depth * 26.0, bottom: 8),
       child: Row(

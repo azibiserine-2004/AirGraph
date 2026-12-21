@@ -50,3 +50,6 @@ La base est partagée entre **Projection** (graphe de connaissances) et **Raison
 
 ## Limites connues
 Le raisonnement est propositionnel (les règles n'ont pas de variables) ; il n'y a ni négation ni contextes dans les graphes ; la hiérarchie des types et des relations est fixe.
+
+## Vérification de la projection
+La projection vérifie strictement le nom des relations, leur nombre d'arguments et l'ordre des arguments. Elle accepte un sous-type lorsque la hiérarchie le permet, mais ne fusionne jamais des concepts génériques (`*`) lors d'une jointure.

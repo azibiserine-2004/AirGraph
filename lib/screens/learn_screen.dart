@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -31,8 +31,8 @@ const _lessons = [
   _Lesson(
     'Les relations et les arcs',
     'Une relation ovale relie plusieurs concepts. Les arcs numérotés ordonnent ses arguments.',
-    'Transporte(1: Passager, 2: Avion) n’est pas équivalent à l’ordre inverse.',
-    'L’ovale « Réserve » pointe vers Passager (1) et Billet (2).',
+    'Pour une relation à deux arguments, l’argument 1 entre dans la relation et le dernier argument 2 en sort.',
+    '[Passager] → (Réserve) : l’argument 1 entre dans « Réserve » ; « Réserve » → [Billet] : l’argument 2 en sort.',
   ),
   _Lesson(
     'Représentation des phrases',
@@ -86,7 +86,10 @@ class _LearnScreenState extends State<LearnScreen> {
       if (!mounted) return;
       setState(() {
         completed.addAll(
-          saved.map(int.tryParse).whereType<int>().where((i) => i >= 0 && i < _lessons.length),
+          saved
+              .map(int.tryParse)
+              .whereType<int>()
+              .where((i) => i >= 0 && i < _lessons.length),
         );
       });
     } catch (_) {
@@ -115,7 +118,8 @@ class _LearnScreenState extends State<LearnScreen> {
         const PageHeading(
           eyebrow: 'LES FONDAMENTAUX',
           title: 'Apprendre les graphes conceptuels',
-          subtitle: 'Sept notions, des exemples visuels et une progression sans compte.',
+          subtitle:
+              'Sept notions, des exemples visuels et une progression sans compte.',
         ),
         const SizedBox(height: 24),
         SoftInfo(
@@ -145,8 +149,8 @@ class _LearnScreenState extends State<LearnScreen> {
             final columns = constraints.maxWidth > 950
                 ? 3
                 : constraints.maxWidth > 580
-                ? 2
-                : 1;
+                    ? 2
+                    : 1;
             const gap = 16.0;
             final width =
                 (constraints.maxWidth - gap * (columns - 1)) / columns;
@@ -186,7 +190,7 @@ class _LearnScreenState extends State<LearnScreen> {
                                         : 'LEÇON 0${i + 1}',
                                     style: const TextStyle(
                                       color: AirColors.muted,
-                                      fontSize: 9,
+                                      fontSize: 12,
                                       fontWeight: FontWeight.w700,
                                       letterSpacing: 1,
                                     ),

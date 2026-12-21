@@ -9,7 +9,8 @@ abstract final class AirColors {
   static const graphite = Color(0xFF344256);
   static const success = Color(0xFF16A36A);
   static const border = Color(0xFFE1E7EF);
-  static const muted = Color(0xFF7B8799);
+  static const muted = Color(0xFF667085);
+  static const error = Color(0xFFB42318);
 }
 
 ThemeData buildTheme() {
@@ -25,7 +26,7 @@ ThemeData buildTheme() {
       primary: AirColors.blue,
       secondary: AirColors.cyan,
       surface: Colors.white,
-      error: const Color(0xFFB45309),
+      error: AirColors.error,
     ),
     textTheme: textTheme.copyWith(
       displayLarge: textTheme.displayLarge?.copyWith(

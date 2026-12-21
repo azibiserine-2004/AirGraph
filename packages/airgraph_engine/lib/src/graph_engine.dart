@@ -382,9 +382,8 @@ class GraphEngine {
               (item) => item.id == nodeId
                   ? item.copyWith(
                       referent: '*',
-                      label: item.label == item.referent
-                          ? item.type
-                          : item.label,
+                      label:
+                          item.label == item.referent ? item.type : item.label,
                     )
                   : item,
             )
@@ -432,10 +431,13 @@ class GraphEngine {
         (candidate) =>
             candidate.kind == NodeKind.concept &&
             node.kind == NodeKind.concept &&
-            ((candidate.type == node.type &&
+            ((!candidate.isGeneric &&
+                    !node.isGeneric &&
+                    candidate.type == node.type &&
                     candidate.referent == node.referent) ||
                 (restrict &&
                     !candidate.isGeneric &&
+                    !node.isGeneric &&
                     candidate.referent == node.referent &&
                     (hierarchy.isSameOrSubtype(candidate.type, node.type) ||
                         hierarchy.isSameOrSubtype(node.type, candidate.type)))),

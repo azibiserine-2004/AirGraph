@@ -164,13 +164,19 @@ class ReasoningEngine {
     List<Set<String>> negative,
   ) {
     final counterExamples = negative
-        .where((observation) => observation.contains(candidatePremise))
+        .where(
+          (observation) =>
+              observation.contains(candidatePremise) &&
+              !observation.contains(conclusion),
+        )
         .toList();
     final coversAll = positive.every(
-      (observation) => observation.contains(candidatePremise),
+      (observation) =>
+          observation.contains(candidatePremise) &&
+          observation.contains(conclusion),
     );
     return InductionResult(
-      rule: coversAll && counterExamples.isEmpty
+      rule: positive.isNotEmpty && coversAll && counterExamples.isEmpty
           ? Rule({candidatePremise}, conclusion)
           : null,
       counterExamples: counterExamples,
@@ -189,7 +195,11 @@ class ReasoningEngine {
       if (known.contains(goal)) return [<String>{}];
       if (visiting.contains(goal)) return const [];
       final causes = rules.where((rule) => rule.conclusion == goal).toList();
-      if (causes.isEmpty) return [<String>{goal}];
+      if (causes.isEmpty) {
+        return [
+          <String>{goal}
+        ];
+      }
       final result = <Set<String>>[];
       for (final rule in causes) {
         var combos = <Set<String>>[<String>{}];
@@ -221,7 +231,9 @@ class ReasoningEngine {
         final byLength = a.length.compareTo(b.length);
         return byLength != 0
             ? byLength
-            : (a.toList()..sort()).join().compareTo((b.toList()..sort()).join());
+            : (a.toList()..sort())
+                .join()
+                .compareTo((b.toList()..sort()).join());
       });
     return minimal;
   }
@@ -238,10 +250,14 @@ class ReasoningEngine {
     final props = propositions.where((p) => p != conclusion).toList()..sort();
     InductionCandidate check(Set<String> premises) {
       final uncovered = positive
-          .where((obs) => !obs.containsAll(premises))
+          .where(
+            (obs) => !obs.contains(conclusion) || !obs.containsAll(premises),
+          )
           .toList();
       final counters = negative
-          .where((obs) => obs.containsAll(premises))
+          .where(
+            (obs) => obs.containsAll(premises) && !obs.contains(conclusion),
+          )
           .toList();
       return InductionCandidate(
         rule: Rule(premises, conclusion),
@@ -251,7 +267,9 @@ class ReasoningEngine {
       );
     }
 
-    final result = [for (final p in props) check({p})];
+    final result = [
+      for (final p in props) check({p})
+    ];
     if (!result.any((c) => c.accepted)) {
       for (var i = 0; i < props.length; i++) {
         for (var j = i + 1; j < props.length; j++) {

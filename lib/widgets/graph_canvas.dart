@@ -31,128 +31,141 @@ class GraphCanvas extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    height: height,
-    clipBehavior: Clip.antiAlias,
-    decoration: BoxDecoration(
-      color: const Color(0xFFFBFCFE),
-      border: Border.all(color: AirColors.border),
-      borderRadius: BorderRadius.circular(9),
-    ),
-    child: LayoutBuilder(
-      builder: (context, constraints) {
-        final scaleX = constraints.maxWidth / 620;
-        final scaleY = height / 430;
-        return Stack(
-          children: [
-            Positioned.fill(
-              child: CustomPaint(
-                painter: _GraphPainter(
-                  graph,
-                  highlightedArcs,
-                  highlightedNodes,
-                ),
-              ),
-            ),
-            if (graph.nodes.isEmpty)
-              const Center(
-                child: Text(
-                  'Ajoutez un concept ou une relation pour commencer.',
-                  style: TextStyle(color: AirColors.muted),
-                ),
-              ),
-            for (final node in graph.nodes)
-              Positioned(
-                left: node.position.dx * scaleX - 72,
-                top: node.position.dy * scaleY - 27,
-                child: GestureDetector(
-                  onTap: () => onNodeTap?.call(node),
-                  onPanStart: onNodeMoved == null
-                      ? null
-                      : (_) => onNodeMoveStart?.call(node),
-                  onPanEnd: onNodeMoved == null
-                      ? null
-                      : (_) => onNodeMoveEnd?.call(),
-                  onPanUpdate: onNodeMoved == null
-                      ? null
-                      : (details) => onNodeMoved!(
-                          node.copyWith(
-                            position: GraphPoint(
-                              (node.position.dx + details.delta.dx / scaleX)
-                                  .clamp(75, 545)
-                                  .toDouble(),
-                              (node.position.dy + details.delta.dy / scaleY)
-                                  .clamp(30, 400)
-                                  .toDouble(),
-                            ),
-                          ),
-                        ),
-                  child: _NodeChip(
-                    node: node,
-                    highlighted: highlightedNodes.contains(node.id),
+        height: height,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: const Color(0xFFFBFCFE),
+          border: Border.all(color: AirColors.border),
+          borderRadius: BorderRadius.circular(9),
+        ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final scaleX = constraints.maxWidth / 620;
+            final scaleY = height / 430;
+            return Stack(
+              children: [
+                Positioned.fill(
+                  child: CustomPaint(
+                    painter: _GraphPainter(
+                      graph,
+                      highlightedArcs,
+                      highlightedNodes,
+                    ),
                   ),
                 ),
-              ),
-          ],
-        );
-      },
-    ),
-  );
+                if (graph.nodes.isEmpty)
+                  const Center(
+                    child: Text(
+                      'Ajoutez un concept ou une relation pour commencer.',
+                      style: TextStyle(color: AirColors.muted),
+                    ),
+                  ),
+                for (final node in graph.nodes)
+                  Positioned(
+                    left: node.position.dx * scaleX - 72 * scaleX.clamp(.55, 1),
+                    top: node.position.dy * scaleY - 32,
+                    child: GestureDetector(
+                      onTap: () => onNodeTap?.call(node),
+                      onPanStart: onNodeMoved == null
+                          ? null
+                          : (_) => onNodeMoveStart?.call(node),
+                      onPanEnd: onNodeMoved == null
+                          ? null
+                          : (_) => onNodeMoveEnd?.call(),
+                      onPanUpdate: onNodeMoved == null
+                          ? null
+                          : (details) => onNodeMoved!(
+                                node.copyWith(
+                                  position: GraphPoint(
+                                    (node.position.dx +
+                                            details.delta.dx / scaleX)
+                                        .clamp(75, 545)
+                                        .toDouble(),
+                                    (node.position.dy +
+                                            details.delta.dy / scaleY)
+                                        .clamp(30, 400)
+                                        .toDouble(),
+                                  ),
+                                ),
+                              ),
+                      child: _NodeChip(
+                        node: node,
+                        highlighted: highlightedNodes.contains(node.id),
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+      );
 }
 
 class _NodeChip extends StatelessWidget {
-  const _NodeChip({required this.node, required this.highlighted});
+  const _NodeChip({
+    required this.node,
+    required this.highlighted,
+  });
   final GraphNode node;
   final bool highlighted;
 
   @override
   Widget build(BuildContext context) => Container(
-    width: 144,
-    height: 54,
-    alignment: Alignment.center,
-    padding: const EdgeInsets.symmetric(horizontal: 8),
-    decoration: BoxDecoration(
-      color: highlighted
-          ? const Color(0xFFEAF9F1)
-          : node.kind == NodeKind.concept
-          ? Colors.white
-          : const Color(0xFFE9F9FB),
-      borderRadius: BorderRadius.circular(
-        node.kind == NodeKind.concept ? 9 : 28,
-      ),
-      border: Border.all(
-        color: highlighted
-            ? AirColors.success
-            : node.kind == NodeKind.concept
-            ? const Color(0xFF87ACE8)
-            : const Color(0xFF72CDDB),
-        width: highlighted ? 2 : 1.3,
-      ),
-      boxShadow: const [BoxShadow(color: Color(0x08000000), blurRadius: 8)],
-    ),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          node.label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          textAlign: TextAlign.center,
-          style: const TextStyle(
-            color: AirColors.navy,
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
+        width: 144,
+        height: 60,
+        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        decoration: BoxDecoration(
+          color: highlighted
+              ? const Color(0xFFEAF9F1)
+              : node.kind == NodeKind.concept
+                  ? Colors.white
+                  : const Color(0xFFE9F9FB),
+          borderRadius: BorderRadius.circular(
+            node.kind == NodeKind.concept ? 9 : 28,
+          ),
+          border: Border.all(
+            color: highlighted
+                ? AirColors.success
+                : node.kind == NodeKind.concept
+                    ? const Color(0xFF87ACE8)
+                    : const Color(0xFF72CDDB),
+            width: highlighted ? 2 : 1.3,
+          ),
+          boxShadow: const [BoxShadow(color: Color(0x08000000), blurRadius: 8)],
+        ),
+        child: Tooltip(
+          message: node.kind == NodeKind.concept
+              ? '${node.type} : ${node.referent ?? '*'}'
+              : node.label,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                node.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: AirColors.navy,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              if (node.kind == NodeKind.concept)
+                Text(
+                  '${node.type} : ${node.referent ?? '*'}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AirColors.muted,
+                    fontSize: 12,
+                  ),
+                ),
+            ],
           ),
         ),
-        if (node.kind == NodeKind.concept)
-          Text(
-            '${node.type} : ${node.referent ?? '*'}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: AirColors.muted, fontSize: 9),
-          ),
-      ],
-    ),
-  );
+      );
 }
 
 class _GraphPainter extends CustomPainter {
@@ -207,7 +220,12 @@ class _GraphPainter extends CustomPainter {
 
       // On part du bord du rectangle de la source et on arrive au bord du
       // rectangle de la cible (et non plus à une distance fixe du centre).
-      final reach = _boxReach(direction, 3);
+      final reach = _boxReach(
+        direction,
+        3,
+        scaleX,
+        scaleY,
+      );
       final actualStart = sourceCenter + direction * reach;
       final actualEnd = targetCenter - direction * reach;
       final visible = distance - 2 * reach;
@@ -238,7 +256,7 @@ class _GraphPainter extends CustomPainter {
           text: '${arc.argument}',
           style: TextStyle(
             color: highlighted ? AirColors.success : const Color(0xFF27889D),
-            fontSize: 11,
+            fontSize: 12,
             fontWeight: FontWeight.w700,
           ),
         ),
@@ -252,11 +270,16 @@ class _GraphPainter extends CustomPainter {
     }
   }
 
-  /// Distance entre le centre d'un noeud (rectangle 144 x 54) et son bord,
+  /// Distance entre le centre d'un noeud (rectangle 144 x 60) et son bord,
   /// dans la direction donnée.
-  static double _boxReach(Offset direction, double padding) {
-    final halfWidth = 72 + padding;
-    final halfHeight = 27 + padding;
+  static double _boxReach(
+    Offset direction,
+    double padding,
+    double scaleX,
+    double scaleY,
+  ) {
+    final halfWidth = (72 + padding) * scaleX.clamp(.55, 1);
+    final halfHeight = (32 + padding) * scaleY.clamp(.75, 1);
     final tx = direction.dx.abs() < 1e-6
         ? double.infinity
         : halfWidth / direction.dx.abs();

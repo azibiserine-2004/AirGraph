@@ -63,7 +63,29 @@ class LogicEngine {
         .join();
   }
 
-  String _constant(String value) => _predicate(value).toLowerCase();
+  String _constant(String value) {
+    final normalized = value
+        .trim()
+        .replaceAll(RegExp(r'[\u0300-\u036f]'), '')
+        .replaceAll('é', 'e')
+        .replaceAll('è', 'e')
+        .replaceAll('ê', 'e')
+        .replaceAll('ë', 'e')
+        .replaceAll('à', 'a')
+        .replaceAll('â', 'a')
+        .replaceAll('ä', 'a')
+        .replaceAll('î', 'i')
+        .replaceAll('ï', 'i')
+        .replaceAll('ô', 'o')
+        .replaceAll('ö', 'o')
+        .replaceAll('ù', 'u')
+        .replaceAll('û', 'u')
+        .replaceAll('ü', 'u')
+        .replaceAll('ç', 'c')
+        .replaceAll(RegExp(r'\s+'), '')
+        .toLowerCase();
+    return normalized;
+  }
 
   LogicTranslation translate(ConceptGraph graph) {
     final variables = <String, String>{};
@@ -109,15 +131,15 @@ class LogicEngine {
   }
 
   List<String> hierarchyRules(TypeHierarchy hierarchy) => [
-    ...hierarchy.parentByType.entries.map(
-      (entry) =>
-          '∀x (${_predicate(entry.key)}(x) → ${_predicate(entry.value)}(x))',
-    ),
-    ...hierarchy.relationParent.entries.map(
-      (entry) =>
-          '∀x, y (${_predicate(entry.key)}(x, y) → ${_predicate(entry.value)}(x, y))',
-    ),
-  ];
+        ...hierarchy.parentByType.entries.map(
+          (entry) =>
+              '∀x (${_predicate(entry.key)}(x) → ${_predicate(entry.value)}(x))',
+        ),
+        ...hierarchy.relationParent.entries.map(
+          (entry) =>
+              '∀x, y (${_predicate(entry.key)}(x, y) → ${_predicate(entry.value)}(x, y))',
+        ),
+      ];
 
   List<_Atom> _atoms(ConceptGraph graph, Map<String, String> terms) {
     final atoms = <_Atom>[];
@@ -248,7 +270,8 @@ class LogicEngine {
             : 'Substitution trouvée : ${binding.entries.map((e) => '${e.key} := ${e.value}').join(', ')}. Q est déduit.',
       );
     } else {
-      steps.add('Aucune substitution ne rend tous les atomes de Q vrais dans K : Q n’est pas déduit.');
+      steps.add(
+          'Aucune substitution ne rend tous les atomes de Q vrais dans K : Q n’est pas déduit.');
     }
     return EntailmentResult(
       entailed: found,
@@ -297,7 +320,8 @@ class LogicEngine {
     for (final part in text.split(RegExp(r'[∧&^]'))) {
       final match = atomPattern.firstMatch(part);
       if (match == null) {
-        throw ArgumentError('Atome illisible : « ${part.trim()} ». Écrivez par exemple Passager(x).');
+        throw ArgumentError(
+            'Atome illisible : « ${part.trim()} ». Écrivez par exemple Passager(x).');
       }
       final predicate = match.group(1)!;
       final args = match.group(2)!.split(',').map((a) => a.trim()).toList();
@@ -340,9 +364,8 @@ class LogicEngine {
       final id = 'c${ids.length + 1}';
       ids[name] = id;
       final generic = isVariable(name);
-      final referent = generic
-          ? '*'
-          : '${name[0].toUpperCase()}${name.substring(1)}';
+      final referent =
+          generic ? '*' : '${name[0].toUpperCase()}${name.substring(1)}';
       nodes.add(
         GraphNode(
           id: id,
@@ -359,7 +382,8 @@ class LogicEngine {
       final entry = relationAtoms[r];
       final targets = entry.value.map((a) => ids[a]!).toList();
       final xs = [
-        for (final a in entry.value) nodes.firstWhere((n) => n.id == ids[a]).position.dx,
+        for (final a in entry.value)
+          nodes.firstWhere((n) => n.id == ids[a]).position.dx,
       ];
       final id = 'r${r + 1}';
       nodes.add(
@@ -367,12 +391,17 @@ class LogicEngine {
           id: id,
           label: entry.key,
           kind: NodeKind.relation,
-          position: GraphPoint(xs.reduce((a, b) => a + b) / xs.length, 190.0 + 20.0 * r),
+          position: GraphPoint(
+              xs.reduce((a, b) => a + b) / xs.length, 190.0 + 20.0 * r),
         ),
       );
       for (var i = 0; i < targets.length; i++) {
         arcs.add(
-          GraphArc(id: 'a${arcs.length + 1}', from: id, to: targets[i], argument: i + 1),
+          GraphArc(
+              id: 'a${arcs.length + 1}',
+              from: id,
+              to: targets[i],
+              argument: i + 1),
         );
       }
     }

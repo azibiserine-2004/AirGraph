@@ -39,10 +39,10 @@ void main() {
   });
 
   test('joint deux graphes sur des concepts identiques', () {
-    final left = transportGraph();
+    final left = transportGraph(planeReferent: 'F-AGRA');
     final right = ConceptGraph(
       nodes: [
-        concept('samePlane', 'Avion', referent: '*'),
+        concept('samePlane', 'Avion', referent: 'F-AGRA'),
         concept('airport', 'Aéroport', referent: 'ALG'),
         relation('lands', 'Atterrit à'),
       ],

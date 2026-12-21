@@ -1,4 +1,4 @@
-﻿import 'package:airgraph_engine/airgraph_engine.dart';
+import 'package:airgraph_engine/airgraph_engine.dart';
 
 ConceptGraph reservationGraph({bool extended = false}) {
   final nodes = <GraphNode>[
@@ -60,63 +60,65 @@ ConceptGraph reservationGraph({bool extended = false}) {
 }
 
 ConceptGraph transportGraph() => const ConceptGraph(
-  nodes: [
-    GraphNode(
-      id: 'alice',
-      label: 'Alice',
-      kind: NodeKind.concept,
-      type: 'Passager',
-      referent: 'Alice',
-      position: GraphPoint(100, 95),
-    ),
-    GraphNode(
-      id: 'a320',
-      label: 'F-AGRA',
-      kind: NodeKind.concept,
-      type: 'Airbus A320',
-      referent: 'F-AGRA',
-      position: GraphPoint(500, 95),
-    ),
-    GraphNode(
-      id: 'transporte',
-      label: 'Transporte',
-      kind: NodeKind.relation,
-      position: GraphPoint(300, 220),
-    ),
-  ],
-  arcs: [
-    GraphArc(id: 'transporte-1', from: 'transporte', to: 'alice', argument: 1),
-    GraphArc(id: 'transporte-2', from: 'transporte', to: 'a320', argument: 2),
-  ],
-);
+      nodes: [
+        GraphNode(
+          id: 'alice',
+          label: 'Alice',
+          kind: NodeKind.concept,
+          type: 'Passager',
+          referent: 'Alice',
+          position: GraphPoint(100, 95),
+        ),
+        GraphNode(
+          id: 'a320',
+          label: 'F-AGRA',
+          kind: NodeKind.concept,
+          type: 'Airbus A320',
+          referent: 'F-AGRA',
+          position: GraphPoint(500, 95),
+        ),
+        GraphNode(
+          id: 'transporte',
+          label: 'Transporte',
+          kind: NodeKind.relation,
+          position: GraphPoint(300, 220),
+        ),
+      ],
+      arcs: [
+        GraphArc(
+            id: 'transporte-1', from: 'transporte', to: 'alice', argument: 1),
+        GraphArc(
+            id: 'transporte-2', from: 'transporte', to: 'a320', argument: 2),
+      ],
+    );
 
 ConceptGraph delayedFlightGraph() => const ConceptGraph(
-  nodes: [
-    GraphNode(
-      id: 'vol',
-      label: 'AH1001',
-      kind: NodeKind.concept,
-      type: 'Vol',
-      referent: 'AH1001',
-      position: GraphPoint(120, 100),
-    ),
-    GraphNode(
-      id: 'retard',
-      label: 'Subit',
-      kind: NodeKind.relation,
-      position: GraphPoint(310, 210),
-    ),
-    GraphNode(
-      id: 'evenement',
-      label: 'Retard',
-      kind: NodeKind.concept,
-      type: 'Événement',
-      referent: 'R1',
-      position: GraphPoint(500, 100),
-    ),
-  ],
-  arcs: [
-    GraphArc(id: 'subit-1', from: 'retard', to: 'vol', argument: 1),
-    GraphArc(id: 'subit-2', from: 'retard', to: 'evenement', argument: 2),
-  ],
-);
+      nodes: [
+        GraphNode(
+          id: 'vol',
+          label: 'AH1001',
+          kind: NodeKind.concept,
+          type: 'Vol',
+          referent: 'AH1001',
+          position: GraphPoint(120, 100),
+        ),
+        GraphNode(
+          id: 'retard',
+          label: 'Subit',
+          kind: NodeKind.relation,
+          position: GraphPoint(310, 210),
+        ),
+        GraphNode(
+          id: 'evenement',
+          label: 'Retard',
+          kind: NodeKind.concept,
+          type: 'Événement',
+          referent: 'R1',
+          position: GraphPoint(500, 100),
+        ),
+      ],
+      arcs: [
+        GraphArc(id: 'subit-1', from: 'retard', to: 'vol', argument: 1),
+        GraphArc(id: 'subit-2', from: 'retard', to: 'evenement', argument: 2),
+      ],
+    );

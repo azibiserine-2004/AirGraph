@@ -1,11 +1,14 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_theme.dart';
 
 import 'package:airgraph_engine/airgraph_engine.dart';
 
+import '../domain.dart';
 import '../sample_data.dart';
 import '../widgets/common.dart';
+import '../widgets/graph_editor.dart';
 
 class _Exercise {
   const _Exercise(
@@ -30,6 +33,7 @@ class ExercisesScreen extends StatefulWidget {
 }
 
 class _ExercisesScreenState extends State<ExercisesScreen> {
+  static const _storageKey = 'airgraph.exercises.completed';
   static const graphEngine = GraphEngine();
   static const logicEngine = LogicEngine();
   static const reasoningEngine = ReasoningEngine();
@@ -52,11 +56,11 @@ class _ExercisesScreenState extends State<ExercisesScreen> {
       'Projection',
       'Le motif [Avion : *] se projette-t-il sur [Airbus A320 : F-AGRA] ?',
       ['Oui', 'Non'],
-      () =>
-          graphEngine
+      () => graphEngine
               .project(
                 transportGraph().copyWith(
-                  nodes: transportGraph().nodes
+                  nodes: transportGraph()
+                      .nodes
                       .map(
                         (n) => n.id == 'a320'
                             ? n.copyWith(type: 'Avion', referent: '*')
@@ -86,11 +90,11 @@ class _ExercisesScreenState extends State<ExercisesScreen> {
       'Traduction logique',
       'Quel symbole apparaît pour un concept générique ?',
       ['∀ seulement', '∃ avec une variable', 'Aucun quantificateur'],
-      () =>
-          logicEngine
+      () => logicEngine
               .translate(
                 transportGraph().copyWith(
-                  nodes: transportGraph().nodes
+                  nodes: transportGraph()
+                      .nodes
                       .map(
                         (n) => n.id == 'a320' ? n.copyWith(referent: '*') : n,
                       )
@@ -107,8 +111,7 @@ class _ExercisesScreenState extends State<ExercisesScreen> {
       'Raisonnement',
       'Avec M et les règles M→R, R→C, que déduit-on ?',
       ['R seulement', 'R puis C', 'T puis R'],
-      () =>
-          reasoningEngine
+      () => reasoningEngine
               .forwardChain({'M'}, ReasoningEngine.aviationRules)
               .facts
               .containsAll({'R', 'C'})
@@ -118,7 +121,7 @@ class _ExercisesScreenState extends State<ExercisesScreen> {
     ),
     _Exercise(
       'Jointure',
-      'Joindre deux graphes qui partagent le concept [Avion : F-AGRA] donne…',
+      'Joindre deux graphes qui partagent exactement le concept [Airbus A320 : F-AGRA] donne…',
       [
         'Deux concepts F-AGRA séparés',
         'Un seul concept F-AGRA relié aux deux graphes',
@@ -135,10 +138,8 @@ class _ExercisesScreenState extends State<ExercisesScreen> {
         'On ajoute C et on cherche une contradiction',
         'On supprime les règles',
       ],
-      () =>
-          reasoningEngine
-              .proveByRefutation({'M'}, ReasoningEngine.aviationRules, 'C')
-              .proved
+      () => reasoningEngine.proveByRefutation(
+              {'M'}, ReasoningEngine.aviationRules, 'C').proved
           ? 0
           : 1,
       'On suppose le contraire (¬C) et on résout avec les clauses ¬M∨R, ¬R∨C et M jusqu’à obtenir □ : ¬C est contradictoire, donc C est prouvé.',
@@ -147,8 +148,7 @@ class _ExercisesScreenState extends State<ExercisesScreen> {
       'Abduction',
       'On observe le retard R. Quelles causes possibles propose l’abduction ?',
       ['M ou T', 'C seulement', 'Aucune'],
-      () =>
-          reasoningEngine
+      () => reasoningEngine
               .abduct({'R'}, ReasoningEngine.aviationRules, const <String>{})
               .toSet()
               .containsAll({'M', 'T'})
@@ -218,15 +218,155 @@ class _ExercisesScreenState extends State<ExercisesScreen> {
   int? selected;
   bool checked = false;
   final completed = <int>{};
+  ConceptGraph constructionGraph = const ConceptGraph();
+  bool constructionChecked = false;
+  bool constructionSuccess = false;
+  bool constructionActive = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadProgress();
+  }
+
+  Future<void> _loadProgress() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getStringList(_storageKey) ?? const <String>[];
+      if (!mounted) return;
+      setState(() {
+        completed
+          ..clear()
+          ..addAll(saved.map(int.tryParse).whereType<int>());
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _saveProgress() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(
+        _storageKey,
+        completed.map((index) => '$index').toList(),
+      );
+    } catch (_) {}
+  }
+
+  ConceptGraph get _constructionTarget => const ConceptGraph(
+        nodes: [
+          GraphNode(
+            id: 'passenger',
+            label: 'Passager',
+            kind: NodeKind.concept,
+            type: 'Passager',
+            referent: '*',
+            position: GraphPoint(80, 100),
+          ),
+          GraphNode(
+            id: 'ticket',
+            label: 'Billet',
+            kind: NodeKind.concept,
+            type: 'Billet',
+            referent: '*',
+            position: GraphPoint(300, 100),
+          ),
+          GraphNode(
+            id: 'reserve',
+            label: 'Réserve',
+            kind: NodeKind.relation,
+            position: GraphPoint(190, 190),
+          ),
+        ],
+        arcs: [
+          GraphArc(id: 'a1', from: 'reserve', to: 'passenger', argument: 1),
+          GraphArc(id: 'a2', from: 'reserve', to: 'ticket', argument: 2),
+        ],
+      );
+
+  void _checkConstruction() {
+    final problems = AviationDomain.validate(constructionGraph);
+    final success = problems.isEmpty &&
+        graphEngine.project(constructionGraph, _constructionTarget).exists;
+    setState(() {
+      constructionChecked = true;
+      constructionSuccess = success;
+      if (success) {
+        completed.add(exercises.length);
+        _saveProgress();
+      }
+    });
+  }
 
   void _open(int index) => setState(() {
-    active = index;
-    selected = null;
-    checked = false;
-  });
+        active = index;
+        constructionActive = false;
+        selected = null;
+        checked = false;
+      });
+
+  void _openConstruction() => setState(() {
+        active = null;
+        constructionActive = true;
+        constructionChecked = false;
+        constructionSuccess = false;
+      });
+
+  Widget _constructionExercise(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextButton.icon(
+            onPressed: () => setState(() => constructionActive = false),
+            icon: const Icon(Icons.arrow_back),
+            label: const Text('Tous les exercices'),
+          ),
+          const SizedBox(height: 16),
+          const PageHeading(
+            eyebrow: 'CONSTRUCTION GUIDÉE',
+            title: 'Représenter une phrase',
+            subtitle: 'Un passager réserve un billet.',
+          ),
+          const SizedBox(height: 24),
+          SectionCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                GraphEditor(
+                  key: const ValueKey('construction-exercise'),
+                  initialGraph: constructionGraph,
+                  compact: true,
+                  onChanged: (value) => setState(() {
+                    constructionGraph = value;
+                    constructionChecked = false;
+                    constructionSuccess = false;
+                  }),
+                ),
+                const SizedBox(height: 12),
+                ElevatedButton.icon(
+                  onPressed: _checkConstruction,
+                  icon: const Icon(Icons.fact_check_outlined),
+                  label: const Text('Vérifier la construction'),
+                ),
+                if (constructionChecked) ...[
+                  const SizedBox(height: 12),
+                  StatusBanner(
+                    title: constructionSuccess
+                        ? 'Construction correcte'
+                        : 'Construction à revoir',
+                    message: constructionSuccess
+                        ? 'Votre graphe respecte les types, la relation Réserve et l’ordre des arguments.'
+                        : 'Ajoutez un Passager, un Billet, la relation Réserve et les deux arcs dans l’ordre 1 puis 2.',
+                    success: constructionSuccess,
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      );
 
   @override
   Widget build(BuildContext context) {
+    if (constructionActive) return _constructionExercise(context);
     if (active != null) return _exercise(context, active!);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -262,8 +402,8 @@ class _ExercisesScreenState extends State<ExercisesScreen> {
             final columns = constraints.maxWidth > 900
                 ? 3
                 : constraints.maxWidth > 560
-                ? 2
-                : 1;
+                    ? 2
+                    : 1;
             const gap = 16.0;
             final width =
                 (constraints.maxWidth - gap * (columns - 1)) / columns;
@@ -296,7 +436,7 @@ class _ExercisesScreenState extends State<ExercisesScreen> {
                                 'EXERCICE 0${i + 1}',
                                 style: const TextStyle(
                                   color: AirColors.muted,
-                                  fontSize: 9,
+                                  fontSize: 12,
                                   letterSpacing: 1.2,
                                   fontWeight: FontWeight.w700,
                                 ),
@@ -316,6 +456,56 @@ class _ExercisesScreenState extends State<ExercisesScreen> {
                       ),
                     ),
                   ),
+                SizedBox(
+                  width: width,
+                  child: Card(
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: _openConstruction,
+                      child: Padding(
+                        padding: const EdgeInsets.all(22),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              constructionSuccess
+                                  ? Icons.check_circle
+                                  : Icons.account_tree_outlined,
+                              color: constructionSuccess
+                                  ? AirColors.success
+                                  : AirColors.blue,
+                            ),
+                            const SizedBox(height: 18),
+                            const Text(
+                              'CONSTRUCTION',
+                              style: TextStyle(
+                                color: AirColors.muted,
+                                fontSize: 12,
+                                letterSpacing: 1.2,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              'Construire un graphe',
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            const SizedBox(height: 10),
+                            const Text(
+                              'Construisez la phrase et faites-la corriger par le moteur de projection.',
+                            ),
+                            const SizedBox(height: 14),
+                            OutlinedButton(
+                              key: const ValueKey('open-construction'),
+                              onPressed: _openConstruction,
+                              child: const Text('Ouvrir la construction'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               ],
             );
           },
@@ -356,19 +546,18 @@ class _ExercisesScreenState extends State<ExercisesScreen> {
                       backgroundColor: checked && i == correct
                           ? const Color(0xFFEAF9F1)
                           : selected == i
-                          ? AirColors.sky
-                          : Colors.white,
+                              ? AirColors.sky
+                              : Colors.white,
                       side: BorderSide(
                         color: checked && i == correct
                             ? AirColors.success
                             : selected == i
-                            ? AirColors.blue
-                            : AirColors.border,
+                                ? AirColors.blue
+                                : AirColors.border,
                       ),
                     ),
-                    onPressed: checked
-                        ? null
-                        : () => setState(() => selected = i),
+                    onPressed:
+                        checked ? null : () => setState(() => selected = i),
                     child: Text(
                       '${String.fromCharCode(65 + i)}. ${exercise.answers[i]}',
                     ),
@@ -380,9 +569,12 @@ class _ExercisesScreenState extends State<ExercisesScreen> {
                   onPressed: selected == null
                       ? null
                       : () => setState(() {
-                          checked = true;
-                          if (selected == correct) completed.add(index);
-                        }),
+                            checked = true;
+                            if (selected == correct) {
+                              completed.add(index);
+                              _saveProgress();
+                            }
+                          }),
                   child: const Text('Vérifier ma réponse'),
                 )
               else ...[

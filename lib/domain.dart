@@ -1,4 +1,4 @@
-﻿import 'package:airgraph_engine/airgraph_engine.dart';
+import 'package:airgraph_engine/airgraph_engine.dart';
 
 /// Graphes mémorisés pour pouvoir passer d'un écran à l'autre.
 abstract final class SharedGraphs {
@@ -10,6 +10,11 @@ abstract final class SharedGraphs {
 
   /// Graphe actuel (après transformation) de ce même écran.
   static ConceptGraph transformed = const ConceptGraph();
+
+  /// État persistant des écrans lors des changements de menu.
+  static ConceptGraph projectionQuery = const ConceptGraph();
+  static ConceptGraph projectionKnowledge = const ConceptGraph();
+  static ConceptGraph projectionFact = const ConceptGraph();
 }
 
 /// Vocabulaire du domaine du transport aérien (le « support » des graphes
@@ -68,7 +73,8 @@ abstract final class AviationDomain {
       _relationEntry(relationLabel)?.value;
 
   /// Nombre d'arguments d'une relation, ou null si elle est inconnue.
-  static int? arityOf(String relationLabel) => signatureOf(relationLabel)?.length;
+  static int? arityOf(String relationLabel) =>
+      signatureOf(relationLabel)?.length;
 
   /// Exemple : « Réserve (1 : Passager, 2 : Billet) ».
   static String describe(String relationLabel) {
@@ -241,10 +247,10 @@ abstract final class SharedKnowledge {
     final baseY = graph.nodes.isEmpty
         ? 40.0
         : graph.nodes.fold<double>(
-                0,
-                (m, n) => n.position.dy > m ? n.position.dy : m,
-              ) +
-              120;
+              0,
+              (m, n) => n.position.dy > m ? n.position.dy : m,
+            ) +
+            120;
     final small = ConceptGraph(
       nodes: [
         GraphNode(
@@ -275,8 +281,7 @@ abstract final class SharedKnowledge {
         GraphArc(id: 'ev_a2', from: 'ev_r', to: 'ev_e', argument: 2),
       ],
     );
-    graph = graph.nodes.isEmpty
-        ? small
-        : const GraphEngine().join(graph, small);
+    graph =
+        graph.nodes.isEmpty ? small : const GraphEngine().join(graph, small);
   }
 }

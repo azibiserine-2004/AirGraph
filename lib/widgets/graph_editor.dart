@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 
 import '../app_theme.dart';
 
@@ -69,14 +69,34 @@ class _GraphEditorState extends State<GraphEditor> {
   String _id(String prefix) =>
       '$prefix-${DateTime.now().microsecondsSinceEpoch}';
 
+  GraphPoint _freePosition() {
+    for (var row = 0; row < 4; row++) {
+      for (var column = 0; column < 3; column++) {
+        final candidate = GraphPoint(
+          110.0 + column * 185,
+          85.0 + row * 120,
+        );
+        final occupied = _graph.nodes.any(
+          (node) =>
+              (node.position.dx - candidate.dx).abs() < 150 &&
+              (node.position.dy - candidate.dy).abs() < 90,
+        );
+        if (!occupied) return candidate;
+      }
+    }
+    return GraphPoint(
+      110.0 + (_graph.nodes.length % 3) * 185,
+      450.0,
+    );
+  }
+
   Future<void> _showNodeDialog({GraphNode? node}) async {
     var kind = node?.kind ?? NodeKind.concept;
 
     // Choix proposés : ceux du domaine aérien (plus la valeur actuelle si on
     // modifie un ancien élément qui n'en fait pas partie).
-    final currentType = (node != null && node.kind == NodeKind.concept)
-        ? node.type
-        : '';
+    final currentType =
+        (node != null && node.kind == NodeKind.concept) ? node.type : '';
     final typeChoices = [
       ...AviationDomain.conceptTypes,
       if (currentType.isNotEmpty &&
@@ -85,18 +105,16 @@ class _GraphEditorState extends State<GraphEditor> {
     ];
     var type = currentType.isNotEmpty ? currentType : typeChoices.first;
 
-    final currentRelation = (node != null && node.kind == NodeKind.relation)
-        ? node.label
-        : '';
+    final currentRelation =
+        (node != null && node.kind == NodeKind.relation) ? node.label : '';
     final relationChoices = [
       ...AviationDomain.relationNames,
       if (currentRelation.isNotEmpty &&
           !AviationDomain.relationNames.contains(currentRelation))
         currentRelation,
     ];
-    var relationName = currentRelation.isNotEmpty
-        ? currentRelation
-        : relationChoices.first;
+    var relationName =
+        currentRelation.isNotEmpty ? currentRelation : relationChoices.first;
 
     final referent = TextEditingController(
       text: (node != null && node.kind == NodeKind.concept)
@@ -204,9 +222,8 @@ class _GraphEditorState extends State<GraphEditor> {
             ),
             ElevatedButton(
               onPressed: () {
-                final ref = referent.text.trim().isEmpty
-                    ? '*'
-                    : referent.text.trim();
+                final ref =
+                    referent.text.trim().isEmpty ? '*' : referent.text.trim();
                 Navigator.pop(
                   context,
                   GraphNode(
@@ -217,12 +234,7 @@ class _GraphEditorState extends State<GraphEditor> {
                     kind: kind,
                     type: kind == NodeKind.concept ? type : '',
                     referent: kind == NodeKind.concept ? ref : null,
-                    position:
-                        node?.position ??
-                        GraphPoint(
-                          (110 + (_graph.nodes.length % 3) * 185).toDouble(),
-                          (85 + (_graph.nodes.length ~/ 3) * 120).toDouble(),
-                        ),
+                    position: node?.position ?? _freePosition(),
                   ),
                 );
               },
@@ -238,8 +250,8 @@ class _GraphEditorState extends State<GraphEditor> {
         nodes: node == null
             ? [..._graph.nodes, result]
             : _graph.nodes
-                  .map((item) => item.id == node.id ? result : item)
-                  .toList(),
+                .map((item) => item.id == node.id ? result : item)
+                .toList(),
       ),
     );
   }
@@ -257,15 +269,14 @@ class _GraphEditorState extends State<GraphEditor> {
   }
 
   Future<void> _showArcDialog({GraphArc? existing}) async {
-    final relations = _graph.nodes
-        .where((node) => node.kind == NodeKind.relation)
-        .toList();
-    final concepts = _graph.nodes
-        .where((node) => node.kind == NodeKind.concept)
-        .toList();
+    final relations =
+        _graph.nodes.where((node) => node.kind == NodeKind.relation).toList();
+    final concepts =
+        _graph.nodes.where((node) => node.kind == NodeKind.concept).toList();
     if (relations.isEmpty || concepts.isEmpty) {
       setState(() {
-        _message = 'Ajoutez au moins une relation et un concept avant de créer un arc.';
+        _message =
+            'Ajoutez au moins une relation et un concept avant de créer un arc.';
       });
       return;
     }
@@ -401,20 +412,20 @@ class _GraphEditorState extends State<GraphEditor> {
         arcs: existing == null
             ? [..._graph.arcs, result]
             : _graph.arcs
-                  .map((arc) => arc.id == existing.id ? result : arc)
-                  .toList(),
+                .map((arc) => arc.id == existing.id ? result : arc)
+                .toList(),
       ),
     );
   }
 
   void _deleteNode(GraphNode node) => _commit(
-    _graph.copyWith(
-      nodes: _graph.nodes.where((item) => item.id != node.id).toList(),
-      arcs: _graph.arcs
-          .where((arc) => arc.from != node.id && arc.to != node.id)
-          .toList(),
-    ),
-  );
+        _graph.copyWith(
+          nodes: _graph.nodes.where((item) => item.id != node.id).toList(),
+          arcs: _graph.arcs
+              .where((arc) => arc.from != node.id && arc.to != node.id)
+              .toList(),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -432,7 +443,7 @@ class _GraphEditorState extends State<GraphEditor> {
               '${_graph.nodes.where((n) => n.kind == NodeKind.concept).length} concepts · '
               '${_graph.nodes.where((n) => n.kind == NodeKind.relation).length} relations · '
               '${_graph.arcs.length} arcs',
-              style: const TextStyle(color: AirColors.muted, fontSize: 11),
+              style: const TextStyle(color: AirColors.muted, fontSize: 12),
             ),
           ],
         ),
@@ -450,10 +461,13 @@ class _GraphEditorState extends State<GraphEditor> {
               _dragging = true;
             }
           },
-          onNodeMoveEnd: () => _dragging = false,
+          onNodeMoveEnd: () {
+            _dragging = false;
+            widget.onChanged(_graph);
+          },
           onNodeMoved: (node) {
-            _set(
-              _graph.copyWith(
+            setState(
+              () => _graph = _graph.copyWith(
                 nodes: _graph.nodes
                     .map((item) => item.id == node.id ? node : item)
                     .toList(),
@@ -616,52 +630,58 @@ class _ElementRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    margin: const EdgeInsets.only(bottom: 6),
-    padding: const EdgeInsets.fromLTRB(10, 7, 4, 7),
-    decoration: BoxDecoration(
-      color: const Color(0xFFFAFBFD),
-      border: Border.all(color: AirColors.border),
-      borderRadius: BorderRadius.circular(7),
-    ),
-    child: Row(
-      children: [
-        Icon(icon, size: 17, color: AirColors.muted),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
+        margin: const EdgeInsets.only(bottom: 6),
+        padding: const EdgeInsets.fromLTRB(10, 7, 4, 7),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFAFBFD),
+          border: Border.all(color: AirColors.border),
+          borderRadius: BorderRadius.circular(7),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, size: 17, color: AirColors.muted),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Tooltip(
+                message: '$title · $subtitle',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AirColors.muted,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              Text(
-                subtitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 9, color: AirColors.muted),
-              ),
-            ],
-          ),
+            ),
+            IconButton(
+              tooltip: 'Modifier',
+              visualDensity: VisualDensity.compact,
+              onPressed: onEdit,
+              icon: const Icon(Icons.edit_outlined, size: 16),
+            ),
+            IconButton(
+              tooltip: 'Supprimer',
+              visualDensity: VisualDensity.compact,
+              onPressed: onDelete,
+              icon: const Icon(Icons.close, size: 16),
+            ),
+          ],
         ),
-        IconButton(
-          tooltip: 'Modifier',
-          visualDensity: VisualDensity.compact,
-          onPressed: onEdit,
-          icon: const Icon(Icons.edit_outlined, size: 16),
-        ),
-        IconButton(
-          tooltip: 'Supprimer',
-          visualDensity: VisualDensity.compact,
-          onPressed: onDelete,
-          icon: const Icon(Icons.close, size: 16),
-        ),
-      ],
-    ),
-  );
+      );
 }

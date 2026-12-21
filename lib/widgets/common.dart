@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 
 import '../app_theme.dart';
 
@@ -16,23 +16,23 @@ class PageHeading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(
-        eyebrow,
-        style: const TextStyle(
-          color: AirColors.muted,
-          fontSize: 10,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 1.7,
-        ),
-      ),
-      const SizedBox(height: 10),
-      Text('$title.', style: Theme.of(context).textTheme.headlineLarge),
-      const SizedBox(height: 8),
-      Text(subtitle, style: Theme.of(context).textTheme.bodyLarge),
-    ],
-  );
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            eyebrow,
+            style: const TextStyle(
+              color: AirColors.muted,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 1.7,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text('$title.', style: Theme.of(context).textTheme.headlineLarge),
+          const SizedBox(height: 8),
+          Text(subtitle, style: Theme.of(context).textTheme.bodyLarge),
+        ],
+      );
 }
 
 class SectionCard extends StatelessWidget {
@@ -46,8 +46,8 @@ class SectionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Card(
-    child: Padding(padding: padding, child: child),
-  );
+        child: Padding(padding: padding, child: child),
+      );
 }
 
 class StatusBanner extends StatelessWidget {
@@ -63,7 +63,7 @@ class StatusBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = success ? AirColors.success : const Color(0xFFA46A22);
+    final color = success ? AirColors.success : AirColors.error;
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
@@ -104,15 +104,15 @@ class SoftInfo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(16),
-    decoration: BoxDecoration(
-      color: AirColors.sky,
-      borderRadius: BorderRadius.circular(9),
-      border: Border.all(color: const Color(0xFFD9E8FA)),
-    ),
-    child: DefaultTextStyle.merge(
-      style: const TextStyle(color: Color(0xFF58769D), height: 1.55),
-      child: child,
-    ),
-  );
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: AirColors.sky,
+          borderRadius: BorderRadius.circular(9),
+          border: Border.all(color: const Color(0xFFD9E8FA)),
+        ),
+        child: DefaultTextStyle.merge(
+          style: const TextStyle(color: Color(0xFF58769D), height: 1.55),
+          child: child,
+        ),
+      );
 }

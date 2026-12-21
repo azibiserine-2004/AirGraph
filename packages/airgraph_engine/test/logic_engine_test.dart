@@ -17,8 +17,14 @@ void main() {
     final translation = engine.translate(
       transportGraph(planeReferent: 'F-AGRA'),
     );
-    expect(translation.formula, contains('fagra'));
+    expect(translation.formula, contains('f-agra'));
     expect(translation.formula, isNot(contains('∃fagra')));
+  });
+
+  test('normalise les accents sans supprimer les tirets d’un individu', () {
+    final graph = transportGraph(planeReferent: 'Noël');
+    final translation = engine.translate(graph);
+    expect(translation.formula, contains('noel'));
   });
 
   test('produit les règles de hiérarchie', () {
