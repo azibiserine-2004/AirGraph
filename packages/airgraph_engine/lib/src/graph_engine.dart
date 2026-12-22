@@ -310,13 +310,14 @@ class GraphEngine {
   ) {
     final result = <String, String>{};
     for (final sourceArc in query.arcs) {
-      final targetArc = knowledge.arcs.firstWhere(
-        (arc) =>
-            arc.from == mapping[sourceArc.from] &&
+      for (final arc in knowledge.arcs) {
+        if (arc.from == mapping[sourceArc.from] &&
             arc.to == mapping[sourceArc.to] &&
-            arc.argument == sourceArc.argument,
-      );
-      result[sourceArc.id] = targetArc.id;
+            arc.argument == sourceArc.argument) {
+          result[sourceArc.id] = arc.id;
+          break;
+        }
+      }
     }
     return result;
   }

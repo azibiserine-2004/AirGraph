@@ -100,10 +100,15 @@ class _TransformationsScreenState extends State<TransformationsScreen> {
       );
       return;
     }
-    setState(() {
-      graph = engine.generalizeType(graph, selectedId, parent);
-      _say('$previous a été généralisé en $parent.');
-    });
+    try {
+      final next = engine.generalizeType(graph, selectedId, parent);
+      setState(() {
+        graph = next;
+        _say('$previous a été généralisé en $parent.');
+      });
+    } on ArgumentError catch (e) {
+      setState(() => _say(e.message.toString(), ok: false));
+    }
   }
 
   void _generalizeReferent() => setState(() {
@@ -140,10 +145,15 @@ class _TransformationsScreenState extends State<TransformationsScreen> {
 
   void _specialize(String subtype) {
     final previous = selected.type;
-    setState(() {
-      graph = engine.specializeType(graph, selectedId, subtype);
-      _say('$previous a été spécialisé en $subtype.');
-    });
+    try {
+      final next = engine.specializeType(graph, selectedId, subtype);
+      setState(() {
+        graph = next;
+        _say('$previous a été spécialisé en $subtype.');
+      });
+    } on ArgumentError catch (e) {
+      setState(() => _say(e.message.toString(), ok: false));
+    }
   }
 
   ConceptGraph _landingGraph() => const ConceptGraph(

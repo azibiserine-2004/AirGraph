@@ -81,7 +81,7 @@ class _ProjectionScreenState extends State<ProjectionScreen> {
   /// La base apprend un fait : on le joint aux connaissances (jointure sur
   /// les concepts identiques, puis suppression des doublons).
   void _learn() {
-    final problems = AviationDomain.validate(fact);
+    final problems = AviationDomain.validate(fact, requireConnected: true);
     if (problems.isNotEmpty) {
       setState(() {
         learnMessage = 'Fait refusé : ${problems.join(' ')}';
