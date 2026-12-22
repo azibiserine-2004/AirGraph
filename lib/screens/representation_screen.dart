@@ -68,7 +68,7 @@ class _RepresentationScreenState extends State<RepresentationScreen> {
             children: [
               ElevatedButton.icon(
                 onPressed: () =>
-                    setState(() => problems = AviationDomain.validate(graph)),
+                    setState(() => problems = AviationDomain.validate(graph, requireConnected: true)),
                 icon: const Icon(Icons.rule),
                 label: const Text('Vérifier le domaine aérien'),
               ),

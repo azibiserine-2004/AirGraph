@@ -123,7 +123,10 @@ abstract final class AviationDomain {
   }
 
   /// Retourne la liste des problèmes. Liste vide = graphe conforme.
-  static List<String> validate(ConceptGraph graph) {
+  static List<String> validate(
+    ConceptGraph graph, {
+    bool requireConnected = false,
+  }) {
     final problems = <String>[];
     if (graph.nodes.isEmpty) {
       problems.add('Le graphe est vide.');
@@ -140,6 +143,21 @@ abstract final class AviationDomain {
       }
     }
 
+    final nodeIds = graph.nodes.map((n) => n.id).toSet();
+    for (final arc in graph.arcs) {
+      if (!nodeIds.contains(arc.from) || !nodeIds.contains(arc.to)) {
+        problems.add('Un arc est relié à un élément qui n’existe plus.');
+        continue;
+      }
+      if (graph.node(arc.from).kind != NodeKind.relation ||
+          graph.node(arc.to).kind != NodeKind.concept) {
+        problems.add(
+          'Un arc doit partir d’une relation (ovale) vers un concept (rectangle), '
+          'pas entre deux concepts ni entre deux relations.',
+        );
+      }
+    }
+
     final relations = graph.nodes.where((n) => n.kind == NodeKind.relation);
     for (final relation in relations) {
       final signature = signatureOf(relation.label);
@@ -151,6 +169,20 @@ abstract final class AviationDomain {
         continue;
       }
       final arcs = graph.arcs.where((a) => a.from == relation.id).toList();
+      if (arcs.isEmpty) {
+        problems.add(
+          '« ${relation.label} » n’a aucun arc : il manque les flèches qui la relient à ses concepts. '
+          'Utilisez « Ajouter un arc numéroté » pour la relier à ${describe(relation.label)}.',
+        );
+        continue;
+      }
+      final numbers = arcs.map((x) => x.argument).toList();
+      if (numbers.toSet().length != numbers.length) {
+        problems.add(
+          '« ${relation.label} » a deux arcs avec le même numéro : '
+          'chaque argument doit avoir un numéro différent.',
+        );
+      }
       if (arcs.length > signature.length) {
         problems.add(
           '« ${relation.label} » a ${arcs.length} arguments, '
@@ -161,8 +193,7 @@ abstract final class AviationDomain {
         final matching = arcs.where((a) => a.argument == i + 1).toList();
         if (matching.isEmpty) {
           problems.add(
-            '« ${relation.label} » : l’argument ${i + 1} '
-            '(${signature[i]}) est manquant.',
+            '« ${relation.label} » : il manque l’arc numéro ${i + 1} vers un concept de type ${signature[i]} (« Ajouter un arc numéroté »).',
           );
           continue;
         }
@@ -173,6 +204,46 @@ abstract final class AviationDomain {
           problems.add(
             '« ${relation.label} » : l’argument ${i + 1} doit être de type '
             '${signature[i]}, pas $actual.',
+          );
+        }
+      }
+    }
+    if (requireConnected && graph.nodes.length > 1) {
+      final linked = <String>{};
+      for (final arc in graph.arcs) {
+        linked
+          ..add(arc.from)
+          ..add(arc.to);
+      }
+      var isolated = false;
+      for (final node in graph.nodes) {
+        if (linked.contains(node.id)) continue;
+        isolated = true;
+        problems.add(
+          node.kind == NodeKind.concept
+              ? '« ${node.type} » n’est relié à aucune relation : un concept seul ne dit rien. Ajoutez une relation et des arcs numérotés.'
+              : '« ${node.label} » n’est relié à aucun concept.',
+        );
+      }
+      if (!isolated) {
+        final parent = <String, String>{
+          for (final n in graph.nodes) n.id: n.id,
+        };
+        String find(String x) {
+          while (parent[x] != x) {
+            x = parent[x]!;
+          }
+          return x;
+        }
+
+        for (final arc in graph.arcs) {
+          if (parent.containsKey(arc.from) && parent.containsKey(arc.to)) {
+            parent[find(arc.from)] = find(arc.to);
+          }
+        }
+        if (graph.nodes.map((n) => find(n.id)).toSet().length > 1) {
+          problems.add(
+            'Le graphe est en plusieurs morceaux non reliés entre eux : un graphe conceptuel doit être connexe.',
           );
         }
       }

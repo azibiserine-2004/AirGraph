@@ -587,7 +587,7 @@ class _GraphEditorState extends State<GraphEditor> {
                 onPressed: () {
                   final issues = <String>{
                     ..._engine.validate(_graph),
-                    ...AviationDomain.validate(_graph),
+                    ...AviationDomain.validate(_graph, requireConnected: true),
                   };
                   setState(() {
                     _message = issues.isEmpty

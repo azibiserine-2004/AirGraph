@@ -60,7 +60,16 @@ class _TransformationsScreenState extends State<TransformationsScreen> {
     final mine = SharedGraphs.representation;
     final concepts =
         mine.nodes.where((node) => node.kind == NodeKind.concept).toList();
+    final issues = AviationDomain.validate(mine, requireConnected: true);
     setState(() {
+      if (concepts.isNotEmpty && issues.isNotEmpty) {
+        _say(
+          'Votre graphe est incomplet, corrigez-le dans « Représentation » '
+          '(bouton « Vérifier le domaine aérien ») : ${issues.first}',
+          ok: false,
+        );
+        return;
+      }
       if (concepts.isEmpty) {
         _say(
           'Votre graphe de Représentation ne contient aucun concept. '
